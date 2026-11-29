@@ -1,104 +1,97 @@
 # Getting started
 
-This guide walks you through connecting a Bedrock client to a Python host with
-`McbeServer`, running the bundled examples and fixing the problems people most
-often hit on a first run.
+Install the Python SDK, import the matching addon, and type `!player` in
+Minecraft. The Python terminal will show a read-only snapshot of the player who
+sent the message.
 
-## Prerequisites
+## Download a matching wheel and addon
 
-- Python 3.11+.
-- A Bedrock world where `/wsserver` is available and commands are allowed.
-- The companion TypeScript addon, built with the
-  dependencies pinned in [`addon/package.json`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/package.json):
-  `@minecraft/server` 2.8.0, `@minecraft/server-ui` 2.1.0, and a
-  `@minecraft/server-gametest` beta matched to the 1.26.30 baseline.
-- The addon pack manifests target `min_engine_version` `[1, 26, 30]`.
+You need Python 3.11+ and a Bedrock world that allows commands and supports
+`/wsserver`. The addon targets Minecraft engine 1.26.30; see the
+[addon requirements](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#requirements)
+for the Script API versions.
 
-Both examples need the companion addon to complete protocol negotiation,
-including the basic example that uses only native WebSocket commands.
+Open a successful [CI or release workflow run](https://github.com/rice-awa/mcbe-ws-sdk/actions)
+for the revision you want. Under **Artifacts**, download and extract
+`mcbe-ws-sdk-integration`. Keep the wheel and addon from that same download.
+`build-info.json` lists the source revision, versions and pack variants.
 
-## Install
+| File | Use |
+| --- | --- |
+| `mc-ws-sdk-base.mcaddon` | Two read-only snapshots. Choose this for the first run. |
+| `mc-ws-sdk.mcaddon` | Both snapshots, plus `demo.echo`, `demo.ticks` and `run_world_command`. |
+| `mcbe_ws_sdk-*.whl` | The Python SDK. Pip resolves its runtime dependencies. |
+| `server.py` | The standalone `!player` example. |
 
-From the repository root:
+## Import the pack and enable Beta APIs {#world-setup}
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev,docs]"
-```
-
-If you have a built wheel, `pip install ./dist/0.3.0rc1/python/mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl` is enough; the
-runtime dependencies are resolved from its metadata.
-
-## Build and import the addon
-
-The default package registers the two read-only snapshots, `demo.echo`, the
-`demo.ticks` stream, and `run_world_command`:
-
-```bash
-cd addon
-npm ci
-npm run build
-npm run mcaddon
-cd ..
-```
-
-The lean package registers only the two read-only snapshots:
-
-```bash
-npm --prefix addon run build:base
-npm --prefix addon run mcaddon:base
-```
-
-Both variants write the same final script path, `dist/scripts/main.js`, but they
-are separate builds. The default pack produces `mc-ws-sdk.mcaddon`; the lean pack
-produces `mc-ws-sdk-base.mcaddon` under `addon/dist/packages/`, so one does not
-overwrite the other. `--base` or `MCBE_BASE=1` selects `main.ts`; the default
-entry is `main.demo.ts`.
-
-### Enable the world
-
-1. Import the generated `.mcaddon` into Minecraft.
-2. Open the **target world** settings (create a world, or **Edit** an existing
-   one).
-3. Under **Experiments**, enable **Beta APIs**.
-4. Activate the behavior pack (and the companion resource pack if prompted).
-5. Enter the world. Without Beta APIs the scripts never load and negotiation
+1. Import **one** of the two `.mcaddon` files into Minecraft.
+2. Open the **target world** settings. Under **Experiments**, enable **Beta APIs**.
+3. Activate the behavior pack and its companion resource pack if prompted.
+4. Enter the world. Without Beta APIs the scripts never load, so negotiation
    times out.
 
 Enabling experiments can make a world ineligible for some achievements. Use a
 dedicated test world when possible.
 
-## Start the example server
+## Run `!player`
 
-The basic example calls no addon capability. It answers commands that start
-with `!` and waits for native `commandRequest` replies:
+In the extracted directory, create and activate a virtual environment. Install
+the wheel using its actual filename:
 
 ```bash
-python examples/basic-server/server.py --host 0.0.0.0 --port 8080
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+python server.py
 ```
 
-Use `--log-level DEBUG` for lifecycle diagnostics. Stop it with `Ctrl+C`.
-
-Then in Minecraft run:
+In the game, run:
 
 ```text
 /wsserver 127.0.0.1:8080
 ```
 
-Use `127.0.0.1` when Python and the game run on the same machine. From another
-device, use the Python machine's LAN IP and allow the listening port through
-its firewall. There is no login step and no authentication in the examples.
+When the Python terminal prints `READY_V2`, type `!player` in chat.
+Look for a `Snapshot:` line in the **Python terminal**, with the sender's
+name, health, tags, coordinates, dimension and game mode. The example sends
+no chat reply. Press `Ctrl+C` in the terminal to stop the server.
 
-A connection is ready only when protocol negotiation reaches `READY_V2`.
-`on_connected` fires at that moment, and no business message is handled before
-it.
+The server listens on `127.0.0.1:8080` by default. If Python and Minecraft
+are on different devices, start with `python server.py --host 0.0.0.0 --port 8080`.
+Use the Python machine's LAN IP in `/wsserver` and allow the port through
+its firewall. The example has no authentication; use it on a trusted network.
+
+## Build from source or run the other examples
+
+If the artifact is unavailable or you're changing the addon, use the same
+checkout for Python and the packs. This path also needs Node.js 22. If
+`addon/.env` is missing, copy `addon/.env.example` to `addon/.env` before building.
+
+```bash
+python -m pip install -e .
+npm ci --prefix addon
+npm --prefix addon run mcaddon:production
+npm --prefix addon run mcaddon:base
+python examples/player-snapshot/server.py
+```
+
+The packages are in `addon/dist/packages/`. Both build commands write the same
+intermediate `dist/scripts/main.js` but create distinct archives. Follow the
+[same world setup](#world-setup) for either pack.
+
+For the broader examples, use `python examples/basic-server/server.py` for
+native commands or `python examples/addon-server/server.py` for capabilities
+and streams. Both still need the companion pack for negotiation.
+Use the default pack to try **all** addon example commands. Pass
+`--host` and `--port` for a different address, or `--log-level DEBUG`
+for lifecycle diagnostics.
 
 ## Commands in the examples
 
-Both examples share one input rule: after trimming surrounding whitespace, the
-message must start with ASCII `!`. Everything else is ignored: the example
-sends no reply and runs no command, capability or stream call.
+The basic and addon examples share one input rule: after trimming surrounding
+whitespace, a message must start with ASCII `!`. Other messages are ignored.
+The snapshot quickstart is narrower: it accepts only `!player`.
 
 | Input | Result |
 | --- | --- |
@@ -144,24 +137,29 @@ dimension. Direct capability calls may pass an exact online `player` name;
 omitting it retains the overworld context. A zero `successCount` is shown as
 zero successful applications.
 
-## Call an addon capability from Python
+## Call a capability from Python
 
-From `on_player_message` or another managed hook on a ready connection, use
-the server's `V2Bridge`:
+Inside a managed `on_player_message` hook, the connection is already ready.
+Use the typed helper for the current player's snapshot:
 
 ```python
-response = await server.v2.request(
-    state.id,
-    "get_player_snapshot",
-    {"target": event.sender},
-)
-print(response["result"])
+from mcbe_ws_sdk import get_player_snapshot
+
+snapshot = await get_player_snapshot(server.v2, state.id, target=event.sender)
+for player in snapshot.players:
+    print(player.name, player.health, player.location, player.game_mode)
 ```
 
-The SDK matches replies to requests and handles timeouts, fragmentation and
-reassembly. When the remote side returns a protocol error, the call raises
-`RemoteCallError` with the wire `code`. For native commands, also check
-`statusCode`, because receiving a response does not mean the command succeeded.
+Omit `target` to include all players. An empty `players` list means no match;
+`health=None` means the addon could not read a health component. If the reply
+does not match the snapshot contract, the helper raises
+`InvalidCapabilityResultError` locally.
+
+Use `server.v2.request(state.id, method, params)` for other capabilities or when
+you need the full response, including metadata. The SDK correlates replies and
+handles deadlines and fragmentation. A remote protocol error raises
+`RemoteCallError` with the wire `code`. For native commands, check `statusCode`
+in the result to see whether the command succeeded.
 
 To consume a stream:
 
@@ -172,8 +170,9 @@ async with stream:
         print(item)
 ```
 
-Streams require `stream/1` in the negotiated feature set. The default package
-registers the `demo.ticks` producer. Use `async with` or `await stream.aclose()`
+Streams require `stream/1` in the negotiated feature set. This makes stream
+transport available; the `demo.ticks` producer is registered only by the
+default pack. Use `async with` or `await stream.aclose()`
 when consumption may stop early; cancelling a pending read cancels that stream,
 not other requests.
 
@@ -202,6 +201,8 @@ unknown capabilities, invalid parameters and handler failures to
 | `INVALID_NEGOTIATION` | A malformed or mismatched control frame. Verify the addon version matches this SDK. |
 | `SESSION_INVALID` | The active session was revoked or became stale. Reconnect; the new session gets a fresh epoch. |
 | Capability call times out | Confirm the active pack, the target world, Beta APIs and the live `/wsserver` connection. |
+| `UNSUPPORTED_METHOD` | Check which pack is active. Both stock variants include snapshots; only the default includes demos. |
+| `INVALID_PARAMS` | Check the method's parameter names and types. The snapshot target, if supplied, is a string. |
 | `!cmd` fails while `!wscmd` works | The command is on the command denylist, or the pack is the lean `--base` build. |
 | Ordinary chat gets no reply | This is expected. Examples answer only trimmed messages that start with ASCII `!`. |
 | Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 461-byte empirical budget. Native commands are never split and fail if they exceed it. |

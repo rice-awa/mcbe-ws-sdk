@@ -18,6 +18,7 @@ import { CapabilityRegistry } from "../scripts/bridge/capabilityRegistry";
 import { MANIFEST } from "../scripts/bridge/v2/assets";
 import { Message } from "../scripts/bridge/v2/codec";
 import { fragment, ReassemblyPool } from "../scripts/bridge/v2/transport";
+import { registerCustomGreeting } from "../scripts/examples/customGreeting";
 
 const NEGOTIATE = MANIFEST.negotiation.event;
 const PACKET = MANIFEST.carrier.event;
@@ -151,6 +152,23 @@ describe("bridge router activation", () => {
         id: `p.${epoch}.1`,
         result: { echo: { value: 7 } },
         meta: {},
+      },
+    ]);
+  });
+
+  it("accepts the extension guide's valid input and rejects its invalid input", async () => {
+    registerCustomGreeting(registerCapability);
+    await activate();
+    const epoch = admit("custom");
+
+    await sendRequest(epoch, "custom.greet", `p.${epoch}.1`, { name: "Alex" });
+    await sendRequest(epoch, "custom.greet", `p.${epoch}.2`, { name: 42 });
+
+    expect(carrierResponses()).toMatchObject([
+      { id: `p.${epoch}.1`, result: { greeting: "Hello, Alex!" } },
+      {
+        id: `p.${epoch}.2`,
+        error: { code: "INVALID_PARAMS", message: "name must be a non-empty string" },
       },
     ]);
   });

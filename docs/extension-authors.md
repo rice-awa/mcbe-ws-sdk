@@ -45,28 +45,50 @@ method group that is already running is rejected, so a handler cannot end up
 waiting on its own queued work. The identity in metadata is untrusted; see
 [Trust boundary](#trust-boundary).
 
-## Register an addon capability
+## Add a custom capability to the addon {#custom-capability}
 
-In your addon composition, register through the router API:
+Start with the source checkout. For a pack with just the two snapshots and
+your extension, use this as `addon/scripts/main.ts`:
 
 ```typescript
-import { registerCapability } from "./bridge/router";
+import { startAddon } from "./bootstrap";
+import { registerCustomGreeting } from "./examples/customGreeting";
 
-const registration = registerCapability("custom.echo", (_method, payload, context) => ({
-  text: payload.text,
-  metadata: context.metadata,
-}));
-// unregisterCapability(registration)
+startAddon(registerCustomGreeting);
 ```
 
-A handler receives `(method, payload, context)` and returns an object or a
-Promise. The context includes `caller`, `requestVersion`, `metadata`, `client`
-and `cancellation`. An optional validator returns a message to reject the
-payload.
+[`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
+uses the registration function passed to it by `startAddon`. The bootstrap
+manages world readiness and the transport, and registers your handler before
+the peer can negotiate. For your own method, change the name, handler and
+validator in that example. A validator returns a message to reject input;
+return `null` to accept it. A handler receives `(method, payload, context)` and
+returns an object or a Promise. The context carries `caller`, `requestVersion`,
+`metadata`, `client` and `cancellation`.
 
-Your handlers sit alongside the built-in ones, and you do not need to change the
-SDK. Registering a duplicate name throws unless you pass `replace: true`.
-Unregistering a capability while a call is running does not affect that call.
+If `addon/.env` is missing, copy `addon/.env.example` to `addon/.env`.
+Run `npm ci --prefix addon` and `npm --prefix addon run mcaddon:base`.
+Import that build and activate it in a world with **Experiments → Beta APIs**
+enabled. After `READY_V2`, try the same two inputs used by the router test:
+
+```python
+from mcbe_ws_sdk import RemoteCallError
+
+reply = await server.v2.request(state.id, "custom.greet", {"name": "Alex"})
+assert reply["result"] == {"greeting": "Hello, Alex!"}
+
+try:
+    await server.v2.request(state.id, "custom.greet", {"name": 42})
+except RemoteCallError as exc:
+    assert exc.code == "INVALID_PARAMS"
+else:
+    raise AssertionError("number accepted as a player name")
+```
+
+If the valid call reports `UNSUPPORTED_METHOD`, check that the world is using
+your custom build, not a stock pack. A duplicate registration throws unless you
+pass `replace: true`; unregistering through the router does not interrupt a
+call already in progress.
 
 ## Register a stream producer
 
@@ -125,9 +147,13 @@ You only need `ready()` when the work starts outside a hook, because hooks
 already run after `READY_V2`.
 
 When the remote side returns a protocol error, the call raises `RemoteCallError`
-with the `code` and a short message. A transport failure, a timeout or a
-cancellation also ends the call. A notification has no reply to wait for, so if
-the remote handler fails, that failure cannot come back as a response.
+with the `code`, a message and any supplied `data`. A transport failure, timeout
+or cancellation also ends the call. A successful `notify()` only means the local
+send completed. There is no remote acknowledgement, handler result or error reply.
+
+Negotiating `stream/1` makes stream transport available. It does not tell you
+which producers are registered: the stock default pack has `demo.ticks`, but
+the base pack does not.
 
 Metadata is limited to 4096 UTF-8 bytes of compact JSON and follows the protocol
 rules for depth and numbers. Unknown optional keys and nested values come back
@@ -180,8 +206,7 @@ are in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addo
 
 `--base` or `MCBE_BASE=1` selects `main.ts`, while the default entry is
 `main.demo.ts`. Both write to `dist/scripts/main.js`. To add your own handlers,
-import them in your entry and register them once during
-`initializeAfterWorldLoad`.
+use the [`startAddon` entry shown above](#custom-capability).
 
 `run_world_command` applies the command denylist by default. To narrow it
 further, pass an explicit allowlist to `handleRunWorldCommand`. The addon must

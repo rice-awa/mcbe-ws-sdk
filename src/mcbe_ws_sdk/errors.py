@@ -22,7 +22,7 @@ class ReassemblyLimitError(ProtocolError):
 
 
 class CapabilityError(McbeWsSdkError):
-    """Base class for capability registry errors."""
+    """Base class for errors specific to capabilities."""
 
 
 class CapabilityAlreadyRegisteredError(CapabilityError, ValueError):
@@ -31,6 +31,14 @@ class CapabilityAlreadyRegisteredError(CapabilityError, ValueError):
     def __init__(self, name: str) -> None:
         super().__init__(f"capability already registered: {name!r} (pass replace=True to override)")
         self.name = name
+
+
+class InvalidCapabilityResultError(CapabilityError):
+    """Raised locally when a typed capability call receives an unexpected result."""
+
+    def __init__(self, method: str) -> None:
+        super().__init__(f"{method} returned an unexpected result")
+        self.method = method
 
 
 class ServerLifecycleError(McbeWsSdkError, RuntimeError):

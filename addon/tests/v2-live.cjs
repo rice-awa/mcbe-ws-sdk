@@ -12,20 +12,19 @@ require.extensions[".ts"] = (mod, file) => {
     file
   );
 };
+const minecraft = {
+  system: {
+    afterEvents: { scriptEventReceive: { subscribe() {} } },
+    runTimeout: (callback, ticks) => setTimeout(callback, ticks * 50),
+    runInterval: (callback, ticks) => setInterval(callback, ticks * 50),
+    clearRun: (handle) => clearTimeout(handle),
+  },
+  world: {},
+  EntityComponentTypes: {},
+};
 const originalLoad = Module._load;
 Module._load = function (name, ...args) {
-  if (name === "@minecraft/server") {
-    return {
-      system: {
-        afterEvents: { scriptEventReceive: { subscribe() {} } },
-        runTimeout: (callback, ticks) => setTimeout(callback, ticks * 50),
-        runInterval: (callback, ticks) => setInterval(callback, ticks * 50),
-        clearRun: (handle) => clearTimeout(handle),
-      },
-      world: {},
-      EntityComponentTypes: {},
-    };
-  }
+  if (name === "@minecraft/server") return minecraft;
   return originalLoad.call(this, name, ...args);
 };
 console.log = (...args) => console.error(...args);
@@ -139,4 +138,4 @@ void main().catch((error) => {
 
 // Cross-language smoke runners reuse this exact router instance instead of
 // re-resolving the module through a loader hook.
-module.exports = { router, getReadyEpoch: () => readyEpoch };
+module.exports = { router, minecraft, getReadyEpoch: () => readyEpoch };
