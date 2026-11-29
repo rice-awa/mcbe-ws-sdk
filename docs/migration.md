@@ -202,9 +202,9 @@ for the same revision as your Python wheel. If a pack is already installed,
 
 | Version axis | Current value | Meaning |
 | --- | --- | --- |
-| Python SDK | `0.3.0rc1` | Release candidate; becomes `0.3.0` after acceptance |
-| npm project | `0.3.0-rc.1` | Addon build project; private, not an npm release |
-| Pack header and modules | `1.1.0` | Behavior/resource pack deployment version |
+| Python SDK | `0.3.1rc1` | Release candidate for `0.3.1` |
+| npm project | `0.3.1-rc.1` | Addon build project; private, not an npm release |
+| Pack header and modules | `1.1.1` | Behavior/resource pack deployment version |
 | Wire protocol | `MCBEWS/2` | Message and negotiation contract |
 | Script API dependencies | server `2.8.0`, server-ui `2.1.0` | Game-provided APIs |
 | Gametest | pack `1.0.0-beta`; npm `1.0.0-beta.1.26.30-stable` | Engine module declaration and matching development package |
@@ -220,11 +220,12 @@ SDK version.
 ## Replace the installed addon
 
 If MCBE-WS-SDK is not installed, skip to the [first-time setup](getting-started.md#world-setup).
-The baseline `v0.3.0rc1` and current builds share the behavior and resource pack
-UUIDs and pack version (`1.1.0`). This includes the default, base and custom
-builds that use the repository manifests. [Minecraft ignores imports with the same pack UUID and
-an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
-Neither creating a new world nor importing again replaces the installed files.
+This candidate keeps both pack UUIDs and raises the pack version from `1.1.0`
+to `1.1.1`. Default, base and custom builds that use the repository manifests
+still share the same identity and version within a candidate. [Minecraft
+ignores imports with the same pack UUID and an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
+Use the steps below for a clean upgrade, to switch variants at the same
+version, or to roll back to an earlier version.
 
 1. Stop the Python host and leave the affected worlds. Back up those worlds and
    keep the previous `.mcaddon` file for rollback.
@@ -258,7 +259,7 @@ the variant; check one more read-only call:
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.1rc1-py3-none-any.whl
    ```
 
    On Windows, use `.venv-next\Scripts\pip` instead. Install your host's own

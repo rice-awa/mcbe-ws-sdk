@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.1rc1 — release candidate
+
+### Added
+
+- Add `get_player_snapshot()` and typed snapshot results. The standalone
+  `!player` example queries only the sender and prints the result to the
+  Python terminal.
+- Expose Python `V2Bridge.notify()` for one-way calls without reply waiters.
+- Bundle the wheel, default and base addons, and the snapshot example from
+  one build. Test requests, notifications and streams against
+  `v0.3.0rc1` peers in both directions.
+
+### Fixed
+
+- Send implicit trace metadata only when the peer negotiates `metadata/1`;
+  preserve explicit feature requirements and structured request errors.
+- Reject invalid V2 capability names at registration and concurrent addon
+  stream reads without losing a pending read.
+- Wait for addon capability registration before answering the handshake.
+
+### Deployment
+
+- Raise the behavior and resource pack versions to `1.1.1` without changing
+  their UUIDs, Script API dependencies, minimum engine or MCBEWS/2 wire
+  format. Follow the [pack replacement guide](docs/migration.md#replace-addon)
+  when switching variants or rolling back. In the target world, enable
+  **Experiments → Beta APIs**.
+- Automated checks cover the protocol and installed snapshot example.
+  Minecraft smoke tests and deployment rollback remain open.
+
 ## 0.3.0rc1 — release candidate
 
 ### Breaking changes

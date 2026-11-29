@@ -43,8 +43,8 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
 
 ## 运行第一个玩家快照
 
-从一次成功的 [Actions 运行](https://github.com/rice-awa/mcbe-ws-sdk/actions)下载
-`mcbe-ws-sdk-integration`。使用 Python 3.11+ 安装其中的 wheel，无需安装 Node.js。
+从 [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases) 下载并解压
+`mcbe-ws-sdk-integration.zip`。使用 Python 3.11+ 安装其中的 wheel，无需安装 Node.js。
 如果已经安装了 MCBE-WS-SDK，请先按[附加包替换步骤](docs/migration.zh.md#replace-addon)操作。
 首次安装时，将 `mc-ws-sdk-base.mcaddon`（或完整的
 `mc-ws-sdk.mcaddon`）导入 Minecraft，在目标世界开启

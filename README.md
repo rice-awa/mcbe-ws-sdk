@@ -54,8 +54,8 @@ Minecraft world (companion addon) ←── /wsserver ──→ Python app (Mcbe
 
 ## Run your first player snapshot
 
-Download `mcbe-ws-sdk-integration` from a successful
-[Actions run](https://github.com/rice-awa/mcbe-ws-sdk/actions). Install the wheel
+Download `mcbe-ws-sdk-integration.zip` from
+[GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases). Install the wheel
 with Python 3.11+; Node.js is not needed. If MCBE-WS-SDK is already installed,
 follow the [pack replacement steps](docs/migration.md#replace-addon). For a
 first install, import `mc-ws-sdk-base.mcaddon` (or the full

@@ -11,9 +11,11 @@ You need Python 3.11+ and a Bedrock world that allows commands and supports
 [addon requirements](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#requirements)
 for the Script API versions.
 
-Open a successful [CI or release workflow run](https://github.com/rice-awa/mcbe-ws-sdk/actions)
-for the revision you want. Under **Artifacts**, download and extract
-`mcbe-ws-sdk-integration`. Keep the wheel and addon from that same download.
+For a tagged candidate, download and extract `mcbe-ws-sdk-integration.zip`
+from [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases).
+For a development revision, download `mcbe-ws-sdk-integration` under **Artifacts**
+in its successful [CI run](https://github.com/rice-awa/mcbe-ws-sdk/actions).
+Keep the wheel and addon from the same download.
 `build-info.json` lists the source revision, versions and pack variants.
 
 | File | Use |
@@ -46,7 +48,7 @@ the wheel using its actual filename:
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.3.1rc1-py3-none-any.whl
 python server.py
 ```
 

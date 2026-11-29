@@ -184,9 +184,9 @@ SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
 | 版本轴 | 当前值 | 含义 |
 | --- | --- | --- |
-| Python SDK | `0.3.0rc1` | 发布候选，验收后再转 `0.3.0` |
-| npm 项目 | `0.3.0-rc.1` | 附加包构建项目，标记为 private，不向 npm 发布 |
-| Pack header 与 modules | `1.1.0` | 行为包、资源包的部署版本 |
+| Python SDK | `0.3.1rc1` | `0.3.1` 的发布候选 |
+| npm 项目 | `0.3.1-rc.1` | 附加包构建项目，标记为 private，不向 npm 发布 |
+| Pack header 与 modules | `1.1.1` | 行为包、资源包的部署版本 |
 | 线协议 | `MCBEWS/2` | 消息与协商规范 |
 | Script API 依赖 | server `2.8.0`、server-ui `2.1.0` | 游戏提供的 API |
 | Gametest | pack `1.0.0-beta`；npm `1.0.0-beta.1.26.30-stable` | 引擎模块声明与配套开发包 |
@@ -200,10 +200,10 @@ Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一
 ## 替换已安装的附加包
 
 如果尚未安装 MCBE-WS-SDK，直接按[首次安装步骤](getting-started.md#world-setup)启用。
-`v0.3.0rc1` 和当前构建的行为包、资源包各自沿用相同的 UUID 与版本号 `1.1.0`，
-包括默认包、精简包和沿用仓库清单的自定义包。
+本候选保留行为包和资源包各自的 UUID，将部署版本从 `1.1.0` 升至 `1.1.1`。
+同一候选的默认包、精简包和沿用仓库清单的自定义包仍共用相同的标识和版本。
 [UUID 相同时，Minecraft 会忽略版本相同或更低的导入](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header)。
-新建世界或再次导入都不会替换已安装文件。
+按以下步骤可完整升级、切换同版本变体，或回退到较早的版本。
 
 1. 停止 Python 宿主，退出受影响的世界，备份这些世界，并保留原来的 `.mcaddon` 文件以便回退。
 2. 在每个使用 MCBE-WS-SDK 的世界中停用对应的行为包和资源包。
@@ -230,7 +230,7 @@ Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.1rc1-py3-none-any.whl
    ```
 
    Windows 下使用 `.venv-next\Scripts\pip`。在新环境中安装宿主自己的依赖，

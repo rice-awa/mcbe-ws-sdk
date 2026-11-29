@@ -9,8 +9,10 @@ Python 终端会显示发言玩家的只读快照。
 附加包面向 Minecraft 引擎 1.26.30，Script API 版本见
 [附加包环境要求](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#环境要求)。
 
-打开目标代码版本的一次成功的 [CI 或 release 工作流](https://github.com/rice-awa/mcbe-ws-sdk/actions)。
-在 **Artifacts** 下下载并解压 `mcbe-ws-sdk-integration`。使用同一次下载中的 wheel 和附加包；
+如果要试用已打标签的候选版，请到 [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases)
+下载并解压 `mcbe-ws-sdk-integration.zip`。如果要试用开发版本，请在该版本成功的
+[CI 运行](https://github.com/rice-awa/mcbe-ws-sdk/actions)中，从 **Artifacts** 下载
+`mcbe-ws-sdk-integration`。使用同一次下载中的 wheel 和附加包；
 `build-info.json` 记录了源码提交、版本与包变体。
 
 | 文件 | 用途 |
@@ -39,7 +41,7 @@ Python 终端会显示发言玩家的只读快照。
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.3.1rc1-py3-none-any.whl
 python server.py
 ```
 
