@@ -10,10 +10,39 @@ import { MAX_ERROR_MESSAGE_BYTES } from "../constants";
 import { isObject, Message, V2ProtocolError } from "./codec";
 import { fragment, ReassemblyPool } from "./transport";
 import { MANIFEST } from "./assets";
-import { IncomingStream, StreamHandler, StreamLimits, StreamManager } from "./streams";
+import { IncomingStream, registerStreamHandler, StreamHandler, StreamLimits, StreamManager } from "./streams";
 
 type Timeout = (callback: () => void, milliseconds?: number) => () => void;
 type Pending = { resolve: (value: Message) => void; reject: (reason: unknown) => void };
+
+/** A matched MCBEWS/2 failure reply. Error.message remains "code: detail". */
+export class RemoteCallError extends Error {
+  constructor(
+    readonly requestId: string,
+    readonly code: string,
+    readonly remoteMessage: string,
+    readonly data?: unknown
+  ) {
+    super(`${code}: ${remoteMessage}`);
+  }
+}
+
+/** The local send-and-reply deadline expired; the peer may have executed the call. */
+export class RequestTimeoutError extends Error {
+  constructor(readonly requestId: string) {
+    super("request timed out");
+  }
+}
+
+/** The endpoint closed or the caller cancelled before a reply settled the request. */
+export class RequestClosedError extends Error {
+  constructor(
+    readonly reason: "closed" | "cancelled",
+    readonly requestId?: string
+  ) {
+    super(reason === "closed" ? "endpoint closed" : "request cancelled");
+  }
+}
 
 const FAILURE_CODES: Record<string, { code: string; fallback: string }> = {
   UNSUPPORTED_CAPABILITY: { code: "UNSUPPORTED_METHOD", fallback: "unsupported capability" },
@@ -125,9 +154,11 @@ export class V2Endpoint implements V2CapabilityClient {
     }
   }
 
+  /** Use one deadline for sending every fragment and waiting for the peer's reply. */
   async request(method: string, params: unknown, options: V2RequestOptions = {}): Promise<Message> {
     this.checkFeatures(options, "reverse/1");
-    if (options.cancellation?.cancelled) throw new Error("request cancelled");
+    if (options.cancellation?.cancelled) throw new RequestClosedError("cancelled");
+    if (this.closed) throw new RequestClosedError("closed");
     if (this.pending.size >= (this.options.maxPending ?? 128)) throw new Error("pending limit exceeded");
     const id = this.nextId();
     let entry!: Pending;
@@ -150,10 +181,11 @@ export class V2Endpoint implements V2CapabilityClient {
     });
     this.pending.set(id, entry);
     try {
-      unsubscribe = options.cancellation?.onCancel(() => entry.reject(new Error("request cancelled"))) ?? unsubscribe;
+      unsubscribe =
+        options.cancellation?.onCancel(() => entry.reject(new RequestClosedError("cancelled", id))) ?? unsubscribe;
       if (!active) unsubscribe();
       if (active) {
-        cancelTimeout = this.options.timeout(() => entry.reject(new Error("request timed out")));
+        cancelTimeout = this.options.timeout(() => entry.reject(new RequestTimeoutError(id)));
         if (!active) cancelTimeout();
       }
       if (active) {
@@ -166,7 +198,10 @@ export class V2Endpoint implements V2CapabilityClient {
       entry.reject(error);
     }
     const result = await response;
-    if (isObject(result.error)) throw new Error(`${String(result.error.code)}: ${String(result.error.message)}`);
+    if (isObject(result.error)) {
+      const { code, message, data } = result.error as { code: string; message: string; data?: unknown };
+      throw new RemoteCallError(id, code, message, data);
+    }
     return result;
   }
 
@@ -177,12 +212,7 @@ export class V2Endpoint implements V2CapabilityClient {
 
   /** Register an async iterable producer; an active call keeps its captured handler. */
   registerStream(name: string, handler: StreamHandler): () => void {
-    if (this.streamHandlers.has(name)) throw new Error(`stream already registered: ${name}`);
-    const registered: StreamHandler = (...args) => handler(...args);
-    this.streamHandlers.set(name, registered);
-    return () => {
-      if (this.streamHandlers.get(name) === registered) this.streamHandlers.delete(name);
-    };
+    return registerStreamHandler(this.streamHandlers, name, handler);
   }
 
   /** Start consuming a negotiated request-stream without knowing its final length. */
@@ -285,7 +315,7 @@ export class V2Endpoint implements V2CapabilityClient {
     this.closed = true;
     this.streams.close();
     this.options.onClose?.();
-    for (const entry of this.pending.values()) entry.reject(new Error("endpoint closed"));
+    for (const [id, entry] of this.pending) entry.reject(new RequestClosedError("closed", id));
     this.pending.clear();
     this.pool.close(this.epoch);
   }

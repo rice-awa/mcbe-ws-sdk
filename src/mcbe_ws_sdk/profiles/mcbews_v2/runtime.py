@@ -10,11 +10,23 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-from mcbe_ws_sdk.capability import CapabilityContext, CapabilityRegistry
+from mcbe_ws_sdk.capability import (
+    CapabilityContext,
+    CapabilityHandler,
+    CapabilityRegistration,
+    CapabilityRegistry,
+    CapabilityValidator,
+)
 from mcbe_ws_sdk.errors import RemoteCallError, RequestClosedError, RequestTimeoutError
 from mcbe_ws_sdk.gateway.sender import SendPriority
-from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST, V2ProtocolError
-from mcbe_ws_sdk.profiles.mcbews_v2.streams import IncomingStream, StreamManager, StreamRegistry
+from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST, V2ProtocolError, require_method_name
+from mcbe_ws_sdk.profiles.mcbews_v2.streams import (
+    IncomingStream,
+    StreamHandler,
+    StreamManager,
+    StreamRegistration,
+    StreamRegistry,
+)
 from mcbe_ws_sdk.profiles.mcbews_v2.transport import PREFIX, ReassemblyPool, limits, send_downstream
 from mcbe_ws_sdk.tracing import current_trace, trace_scope
 
@@ -62,8 +74,31 @@ class _Discovery:
     confirming: bool = False
 
 
+class _V2CapabilityRegistry(CapabilityRegistry):
+    def register(
+        self,
+        name: str,
+        handler: CapabilityHandler,
+        *,
+        validate: CapabilityValidator | None = None,
+        replace: bool = False,
+    ) -> CapabilityRegistration:
+        require_method_name(name)
+        return super().register(name, handler, validate=validate, replace=replace)
+
+
+class _V2StreamRegistry(StreamRegistry):
+    def register(self, name: str, handler: StreamHandler) -> StreamRegistration:
+        require_method_name(name)
+        return super().register(name, handler)
+
+
 class V2Bridge:
-    """Own a shared reassembly pool and registered capabilities for a facade."""
+    """Own connections and the capability and stream registries for MCBEWS/2.
+
+    Both registries reject names outside the wire method grammar. Standalone
+    registries are independent of the wire protocol.
+    """
 
     negotiation_event = _NEGOTIATION["event"]
     negotiation_prefix = _NEGOTIATION["response_prefix"]
@@ -82,8 +117,8 @@ class V2Bridge:
             or negotiation_timeout_seconds <= 0
         ):
             raise ValueError("timeouts must be positive")
-        self.registry = CapabilityRegistry()
-        self.streams = StreamRegistry()
+        self.registry: CapabilityRegistry = _V2CapabilityRegistry()
+        self.streams: StreamRegistry = _V2StreamRegistry()
         self.stream_limits = stream_limits
         self.pool = ReassemblyPool()
         self.timeout_seconds = timeout_seconds
@@ -307,7 +342,11 @@ class V2Bridge:
         trace_id: str | None = None,
         require: Collection[str] = (),
     ) -> dict[str, Any]:
-        """Call a negotiated capability; required features never silently downgrade."""
+        """Wait for negotiation, then call a capability on the selected endpoint.
+
+        The request deadline covers sending and waiting for a reply once ready.
+        An explicit feature requirement cannot be dropped.
+        """
         selection = await self.ready(connection_id)
         required = set(require)
         if metadata is not None or trace_id is not None:
@@ -496,7 +535,7 @@ class V2Endpoint:
         notification: bool = False,
     ) -> None:
         required = set(require)
-        if metadata is not None or trace_id is not None or current_trace().trace_id is not None:
+        if metadata is not None or trace_id is not None:
             required.add("metadata/1")
         if notification:
             required.add("notifications/1")
@@ -511,9 +550,10 @@ class V2Endpoint:
         meta = dict(metadata or {})
         if any(key.startswith("sdk.") for key in meta):
             raise ValueError("sdk.* metadata is reserved")
-        trace = trace_id or current_trace().trace_id
-        if trace is not None:
-            meta["sdk.trace_id"] = trace
+        if "metadata/1" in self.features:
+            trace = trace_id or current_trace().trace_id
+            if trace is not None:
+                meta["sdk.trace_id"] = trace
         return meta
 
     async def _send(self, message: dict[str, Any]) -> None:
@@ -547,7 +587,11 @@ class V2Endpoint:
         trace_id: str | None = None,
         require: Collection[str] = (),
     ) -> dict[str, Any]:
-        """Issue a request with one deadline for sending and the remote response."""
+        """Issue a request with one deadline for send admission, fragments and reply.
+
+        The current trace travels with the request only when ``metadata/1`` is
+        negotiated. Explicit metadata or a trace ID requires that feature.
+        """
         self._check_features(metadata, trace_id, require)
         request_id = self._next_id()
         pending = self._requests.reserve(_CATEGORY, request_id=request_id)
@@ -576,7 +620,12 @@ class V2Endpoint:
             response: dict[str, Any] = pending.future.result()
             if "error" in response:
                 error = response["error"]
-                raise RemoteCallError(request_id, code=error["code"], message=error["message"])
+                raise RemoteCallError(
+                    request_id,
+                    code=error["code"],
+                    message=error["message"],
+                    data=error.get("data"),
+                )
             return response
         finally:
             self._requests.cancel(pending)

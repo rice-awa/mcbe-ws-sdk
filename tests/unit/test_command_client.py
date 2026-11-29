@@ -119,8 +119,11 @@ async def test_remote_failure_reaches_caller() -> None:
             RemoteCallError(request_id, code=7, message="denied"),
         )
 
-    with pytest.raises(RemoteCallError, match="denied"):
+    with pytest.raises(RemoteCallError, match=r"\[ERROR\] denied") as failure:
         await _client(table, transport).run("say hi")
+    assert failure.value.code == 7
+    assert failure.value.message == "denied"
+    assert failure.value.data is None
     assert table.pending_count == 0
 
 

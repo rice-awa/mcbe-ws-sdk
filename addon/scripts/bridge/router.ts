@@ -1,17 +1,18 @@
 import type { ScriptEventCommandMessageAfterEvent } from "@minecraft/server";
 import { system } from "@minecraft/server";
 
-import { createDefaultCapabilityRegistry, registerDefaultCapabilities } from "./capabilities";
-import type {
-  CapabilityContext,
-  CapabilityHandler,
-  CapabilityRegistration,
-  RegisterCapabilityOptions,
+import { registerDefaultCapabilities } from "./capabilities";
+import {
+  CapabilityRegistry,
+  type CapabilityContext,
+  type CapabilityHandler,
+  type CapabilityRegistration,
+  type RegisterCapabilityOptions,
 } from "./capabilityRegistry";
 import { MANIFEST as V2_MANIFEST } from "./v2/assets";
-import { matches } from "./v2/codec";
+import { matches, requireMethodName } from "./v2/codec";
 import { V2Endpoint } from "./v2/runtime";
-import type { StreamHandler } from "./v2/streams";
+import { registerStreamHandler, type StreamHandler } from "./v2/streams";
 import { ReassemblyPool } from "./v2/transport";
 
 export type {
@@ -21,6 +22,7 @@ export type {
   CapabilityValidator,
   RegisterCapabilityOptions,
 } from "./capabilityRegistry";
+export { RemoteCallError, RequestClosedError, RequestTimeoutError } from "./v2/runtime";
 
 /** Script-event namespace owned by this bridge; anything else is not ours. */
 const PROTOCOL_EVENT_NAMESPACE = "mcbews:";
@@ -30,7 +32,20 @@ const V2_PACKET_PREFIX = `${V2_MANIFEST.carrier.prefix}|`;
 const V2_ROUTE_TOKEN_PATTERN = "[A-Za-z0-9_-]{1,24}";
 
 let isBridgeRouterRegistered = false;
-const capabilityRegistry = createDefaultCapabilityRegistry();
+
+class V2CapabilityRegistry extends CapabilityRegistry {
+  override register(
+    name: string,
+    handler: CapabilityHandler,
+    options?: RegisterCapabilityOptions
+  ): CapabilityRegistration {
+    requireMethodName(name);
+    return super.register(name, handler, options);
+  }
+}
+
+const capabilityRegistry = new V2CapabilityRegistry();
+registerDefaultCapabilities(capabilityRegistry);
 let bridgeActive = false;
 let v2Sender: ((frame: string) => Promise<void>) | null = null;
 let pendingV2Hello: string | null = null;
@@ -241,14 +256,9 @@ export function getV2Endpoint(epoch: string): V2Endpoint | null {
   return v2Peers.get(epoch)?.endpoint ?? null;
 }
 
-/** Register a stream producer for current and future negotiated peers. */
+/** Register a stream producer under an MCBEWS/2 method name for current and future peers. */
 export function registerV2Stream(name: string, handler: StreamHandler): () => void {
-  if (v2StreamHandlers.has(name)) throw new Error(`stream already registered: ${name}`);
-  const registered: StreamHandler = (...args) => handler(...args);
-  v2StreamHandlers.set(name, registered);
-  return () => {
-    if (v2StreamHandlers.get(name) === registered) v2StreamHandlers.delete(name);
-  };
+  return registerStreamHandler(v2StreamHandlers, name, handler);
 }
 
 /**
@@ -279,7 +289,7 @@ function createV2Peer(epoch: string, send: (frame: string) => Promise<void>): V2
   return endpoint;
 }
 
-/** Register a capability alongside the built-ins without editing the router. */
+/** Register a capability alongside the built-ins under an MCBEWS/2 method name. */
 export function registerCapability(
   name: string,
   handler: CapabilityHandler,

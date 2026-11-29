@@ -6,6 +6,7 @@ import {
   getV2Endpoint,
   registerBridgeRouter,
   registerCapability,
+  registerV2Stream,
   unregisterCapability,
   _testingFlush,
   _testingGetPeerCount,
@@ -13,6 +14,7 @@ import {
   _testingReset,
 } from "../scripts/bridge/router";
 import { defaultCapabilityRegistry } from "../scripts/bridge/capabilities";
+import { CapabilityRegistry } from "../scripts/bridge/capabilityRegistry";
 import { MANIFEST } from "../scripts/bridge/v2/assets";
 import { Message } from "../scripts/bridge/v2/codec";
 import { fragment, ReassemblyPool } from "../scripts/bridge/v2/transport";
@@ -251,21 +253,86 @@ describe("retired MCBEWS/1 surface", () => {
 });
 
 describe("capability registration", () => {
+  it.each(["hello world", "1starts", "玩家", "echo\n", "x".repeat(65)])(
+    "rejects invalid V2 method %j without changing standalone capability names",
+    async (name) => {
+      await activate();
+      const endpoint = getV2Endpoint(admit("registry"))!;
+      const ordinary = () => ({ ok: true });
+      const stream = async function* () {
+        yield 1;
+      };
+      for (const register of [
+        () => registerCapability(name, ordinary, { replace: true }),
+        () => registerV2Stream(name, stream),
+        () => endpoint.registerStream(name, stream),
+      ]) {
+        expect(register).toThrow("MCBEWS/2 method name");
+        expect(register).toThrow(JSON.stringify(name));
+      }
+      const generic = new CapabilityRegistry();
+      expect(generic.register(name, ordinary).name).toBe(name);
+      expect(generic.has(name)).toBe(true);
+    }
+  );
+
   it("registers and unregisters a custom capability", async () => {
     await activate();
     const epoch = admit("registry");
-    const registration = registerCapability("custom", () => ({ ok: true, source: "custom" }));
+    const name = "A0._:-" + "x".repeat(58);
+    const registration = registerCapability(name, () => ({ ok: true, source: "custom" }));
+    expect(() => registerCapability(name + "\n", () => ({ ok: false }), { replace: true })).toThrow(
+      "MCBEWS/2 method name"
+    );
 
-    await sendRequest(epoch, "custom", `p.${epoch}.1`);
+    await sendRequest(epoch, name, `p.${epoch}.1`);
     expect(carrierResponses()[0].result).toEqual({ ok: true, source: "custom" });
 
-    expect(unregisterCapability(registration)).toBe(true);
+    const replacement = registerCapability(name, () => ({ ok: true, source: "new" }), { replace: true });
+    expect(unregisterCapability(registration)).toBe(false);
+    await sendRequest(epoch, name, `p.${epoch}.2`);
+    expect(carrierResponses()[1].result).toEqual({ ok: true, source: "new" });
+
+    expect(unregisterCapability(replacement)).toBe(true);
     sent = [];
-    await sendRequest(epoch, "custom", `p.${epoch}.2`);
+    await sendRequest(epoch, name, `p.${epoch}.3`);
     expect(carrierResponses()[0].error).toEqual({
       code: "UNSUPPORTED_METHOD",
-      message: "unsupported capability: custom",
+      message: `unsupported capability: ${name}`,
     });
+  });
+
+  it("dispatches the current stream producer and ignores stale unregister callbacks", async () => {
+    await activate();
+    const epoch = admit("stream-registry");
+    const handler = async function* () {
+      yield "item";
+    };
+    const stale = registerV2Stream("custom.stream", handler);
+    expect(() => registerV2Stream("custom.stream", handler)).toThrow("already registered");
+    expect(() => registerV2Stream("custom.stream\n", handler)).toThrow("MCBEWS/2 method name");
+    stale();
+    const current = registerV2Stream("custom.stream", handler);
+    stale();
+
+    async function open(i: number): Promise<void> {
+      const message = {
+        v: "MCBEWS/2",
+        kind: "stream_open",
+        id: `p.${epoch}.${i}`,
+        method: "custom.stream",
+        params: {},
+      };
+      for (const frame of fragment(message, `p.${epoch}.${++sequence}`, "down")) enqueueOrHandle(event(PACKET, frame));
+      await _testingFlush();
+    }
+
+    await open(1);
+    expect(carrierResponses().map((message) => message.kind)).toEqual(["stream_item", "stream_end"]);
+    current();
+    sent = [];
+    await open(2);
+    expect(carrierResponses()[0].error).toMatchObject({ code: "UNSUPPORTED_METHOD" });
   });
 
   it("keeps the two read-only defaults and no world command", () => {

@@ -57,6 +57,14 @@ def _matches(pattern: str, value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(pattern, value, flags=re.ASCII) is not None
 
 
+def require_method_name(name: object) -> None:
+    """Reject a name that could never be called over MCBEWS/2."""
+    if not _matches(MANIFEST["method_pattern"], name):
+        raise ValueError(
+            f"invalid MCBEWS/2 method name {name!r}: expected {MANIFEST['method_pattern']}"
+        )
+
+
 def validate(message: object, *, resource_limits: dict[str, int] = LIMITS) -> dict[str, Any]:
     """Return a detached normalized message or raise a classified protocol error."""
     obj = _tree(message, max_depth=resource_limits["depth"])

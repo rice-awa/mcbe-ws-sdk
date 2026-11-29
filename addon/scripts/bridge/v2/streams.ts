@@ -3,9 +3,24 @@ import type { CapabilityContext, V2RequestOptions } from "../capabilityRegistry"
 import { V2RequestCancellation } from "../capabilityRegistry";
 import { utf8ByteLength } from "../chunking";
 import { MANIFEST } from "./assets";
-import { isObject, Message } from "./codec";
+import { isObject, Message, requireMethodName } from "./codec";
 
 export type StreamHandler = (method: string, params: Message, context: CapabilityContext) => AsyncIterable<unknown>;
+
+export function registerStreamHandler(
+  handlers: Map<string, StreamHandler>,
+  name: string,
+  handler: StreamHandler
+): () => void {
+  requireMethodName(name);
+  if (handlers.has(name)) throw new Error(`stream already registered: ${name}`);
+  // The wrapper gives each registration an identity, even when the handler is reused.
+  const registered: StreamHandler = (...args) => handler(...args);
+  handlers.set(name, registered);
+  return () => {
+    if (handlers.get(name) === registered) handlers.delete(name);
+  };
+}
 
 export type StreamLimits = {
   max_active: number;
@@ -30,7 +45,7 @@ export class StreamError extends Error {
 type Queued = { item: unknown; bytes: number };
 type Waiter = { resolve: (result: IteratorResult<unknown>) => void; reject: (error: unknown) => void };
 
-/** Consume each logical item once; return() cancels a partially consumed stream. */
+/** Consume items sequentially, with at most one pending read. Early return cancels the stream. */
 export class IncomingStream implements AsyncIterableIterator<unknown> {
   readonly cancellation = new V2RequestCancellation();
   private readonly queue: Queued[] = [];
@@ -73,7 +88,9 @@ export class IncomingStream implements AsyncIterableIterator<unknown> {
     return this;
   }
 
+  /** A concurrent read fails locally with `CONCURRENT_READ` and leaves the first read pending. */
   async next(): Promise<IteratorResult<unknown>> {
+    if (this.waiter) throw new StreamError("CONCURRENT_READ", "a stream read is already pending");
     const queued = this.queue.shift();
     if (queued) {
       this.byteSize -= queued.bytes;
