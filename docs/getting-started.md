@@ -25,6 +25,10 @@ for the revision you want. Under **Artifacts**, download and extract
 
 ## Import the pack and enable Beta APIs {#world-setup}
 
+If MCBE-WS-SDK is already installed, [replace it](migration.md#replace-addon)
+and continue to [Run `!player`](#run-player). This also applies when switching
+pack variants. For a first install:
+
 1. Import **one** of the two `.mcaddon` files into Minecraft.
 2. Open the **target world** settings. Under **Experiments**, enable **Beta APIs**.
 3. Activate the behavior pack and its companion resource pack if prompted.
@@ -34,7 +38,7 @@ for the revision you want. Under **Artifacts**, download and extract
 Enabling experiments can make a world ineligible for some achievements. Use a
 dedicated test world when possible.
 
-## Run `!player`
+## Run `!player` {#run-player}
 
 In the extracted directory, create and activate a virtual environment. Install
 the wheel using its actual filename:

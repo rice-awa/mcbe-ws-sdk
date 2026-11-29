@@ -1,8 +1,7 @@
 # 升级到当前 SDK
 
-本指南写给仍在使用 V1 接口的宿主，也适用于开发期间同时支持两种协议的中间版本。
-当前 SDK 含有破坏性变化：MCBEWS/1 和旧的服务入口都已经移除。
-Python 包与配套附加包必须成套部署，新旧协议不匹配的连接会被拒绝。
+本指南适用于切换部署或从已停用的 V1 API 迁移。当前 SDK 使用 MCBEWS/2，
+服务入口只保留 `McbeServer`。部署时优先使用同一次构建的 Python wheel 和附加包。
 
 下文标记为**已删除**的符号和路由，在当前版本中已经不存在，列出来只是为了帮助现有宿主找到替代项。
 
@@ -14,7 +13,7 @@ Python 包与配套附加包必须成套部署，新旧协议不匹配的连接�
 | 调度 | `legacy` 串行回调或 `reliable` 队列 | 始终使用 SDK 托管的队列 |
 | 协议 | 默认 MCBEWS/1，显式启用 MCBEWS/2 | 当前使用 V2（MCBEWS/2），业务在协商后运行 |
 | 协议协商 | 探测完成前业务仍可运行 | 必须 `READY_V2` 后才执行业务 |
-| 回退 | 旧附加包继续使用已知 v1 方法 | 无回退；旧端直接拒绝 |
+| 回退 | 旧附加包继续使用已知 v1 方法 | 不回退到 MCBEWS/1 |
 | 附加包路由 | `mcbews:bridge_req`、`mcbews:text_resp`、UI/会话路由 | 只识别 `mcbews:negotiate_v2`、`mcbews:packet_v2` |
 | 宿主业务 DTO | SDK 自带 UI 聊天、会话、审批、文本响应 | 已删除；改为宿主自己的 V2 方法 |
 | 流式 | 在 v2 路径上协商 `stream/1` | 唯一路径上的 `stream/1` |
@@ -35,11 +34,16 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 
 | 对端组合 | 结果 | 业务副作用 |
 | --- | --- | --- |
-| 新服务 + 新附加包 | 完成一次 MCBEWS/2 协议协商 | `READY_V2` 后允许 |
-| 新服务 + 旧附加包 | `UNSUPPORTED_PROTOCOL` 或 `NEGOTIATION_TIMEOUT`，随后关闭 | 无 |
-| 新服务 + 无附加包 | 限时超时后关闭 | 无；`!wscmd` 不执行 |
-| 旧服务 + 新附加包 | 附加包记录并拒绝旧事件 | 无；附加包无法关闭不属于它的 WebSocket |
-| 就绪后混入旧业务帧 | 拒绝 | 无 |
+| 当前宿主 + 当前附加包 | 完成 MCBEWS/2 协议协商 | `READY_V2` 后允许 |
+| 当前宿主 + 仅支持 MCBEWS/1 的附加包 | `UNSUPPORTED_PROTOCOL` 或 `NEGOTIATION_TIMEOUT`，随后关闭 | 无 |
+| 当前宿主 + 无附加包 | 超时后关闭 | 无；`!wscmd` 不执行 |
+| 仅支持 MCBEWS/1 的宿主 + 当前附加包 | 附加包记录并拒绝 V1 事件 | 无；附加包无法关闭不属于它的 WebSocket |
+| 就绪后收到 MCBEWS/1 业务帧 | 拒绝 | 无 |
+
+跨语言自动化测试跑过两个方向：当前 Python SDK 搭配 `v0.3.0rc1` 附加包路由器，
+以及 `v0.3.0rc1` SDK 搭配当前路由器。两种 MCBEWS/2 组合均能协商就绪，
+传输请求、通知和流，未知方法返回 `UNSUPPORTED_METHOD`。
+部署仍优先使用同一次构建的产物，并在目标游戏中验证。
 
 常见拒绝原因：`UNSUPPORTED_PROTOCOL`、`NEGOTIATION_TIMEOUT`、
 `NEGOTIATION_CONFIRMATION_TIMEOUT`、`NEGOTIATION_BUSY`、`INVALID_NEGOTIATION`、
@@ -171,19 +175,10 @@ const registration = registerCapability("demo.echo", (_method, payload, context)
 
 SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
-### 5. 重新构建附加包
+### 5. 安装配套附加包
 
-从新源码构建并重新导入附加包，更新 Minecraft 侧的协议实现：
-
-```bash
-cd addon
-npm ci
-npm run build
-npm run mcaddon
-```
-
-演示能力随默认包发布。只有需要两个只读快照的精简包时，才使用
-`npm run build:base` / `npm run mcaddon:base`。
+[下载配套附加包或从源码构建](getting-started.md)，使它与 Python wheel 来自同一个源码提交。
+如果已经安装附加包，导入新构建前先[替换已安装的包](#replace-addon)。
 
 ## 版本号分别表示什么
 
@@ -200,33 +195,56 @@ npm run mcaddon
 Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一个候选版本的 Python 包和附加包放在一起保存。
 升级 Script API 依赖既不会改变线协议，也不决定 SDK 的发布版本。
 
+<a name="replace-addon"></a>
+
+## 替换已安装的附加包
+
+如果尚未安装 MCBE-WS-SDK，直接按[首次安装步骤](getting-started.md#world-setup)启用。
+`v0.3.0rc1` 和当前构建的行为包、资源包各自沿用相同的 UUID 与版本号 `1.1.0`，
+包括默认包、精简包和沿用仓库清单的自定义包。
+[UUID 相同时，Minecraft 会忽略版本相同或更低的导入](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header)。
+新建世界或再次导入都不会替换已安装文件。
+
+1. 停止 Python 宿主，退出受影响的世界，备份这些世界，并保留原来的 `.mcaddon` 文件以便回退。
+2. 在每个使用 MCBE-WS-SDK 的世界中停用对应的行为包和资源包。
+   如果资源包还在全局启用，也要停用。
+3. 使用所在平台的存储管理功能，移除已安装的 **MCBE-WS-SDK** 行为包和资源包。
+   不要删除世界、存档或其他附加包。
+4. 导入选定的 `.mcaddon`，打开目标世界的设置，开启
+   **实验 → 测试版 API（Beta APIs）**，启用新的行为包和配套资源包后重新进入世界。
+
+## 验证当前构建 {#verify-addon}
+
+启动配套的 Python 宿主并用 `/wsserver` 重连。先确认 `READY_V2` 和只读玩家快照
+`!player`。只看快照无法区分变体，再试一次只读调用：
+
+- **默认包：** `demo.ticks` 会逐项返回数据（在附加包示例中输入 `!stream 2`）。
+- **精简包：** `demo.echo` 返回 `UNSUPPORTED_METHOD`（输入 `!echo hello`）。
+- **自定义问候示例：** [`custom.greet`](extension-authors.md#custom-capability)
+  收到 `{"name": "Alex"}` 时返回 `Hello, Alex!`。其他扩展请验证该构建独有的只读方法。
+
 ## 回退与部署
 
-1. 把当前正在运行的 Python wheel、附加包文件、宿主配置，连同一份世界备份，
-   保存为一套回退资料，并记下各自的版本和来源。
-2. 在独立环境安装候选 wheel：
+1. 保留当前部署使用的 wheel、附加包、宿主配置和 Python 环境，以备回退。记下版本和来源。
+2. 在候选 wheel 所在的目录执行以下命令，将它安装到独立环境：
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./dist/0.3.0rc1/python/mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
    ```
 
    Windows 下使用 `.venv-next\Scripts\pip`。在新环境中安装宿主自己的依赖，
    并在切换流量之前，先完成宿主 API 调用的迁移。
-3. 断开旧服务，在目标世界启用候选配套附加包，开启 **实验 → 测试版 API（Beta APIs）**，
-   重新加载世界，再用新环境启动更新后的宿主。
-4. 重新执行 `/wsserver`。使用附加包示例核对连接就绪、`!inv`、`!echo` 和
-   `!stream 5`，确认后再接入业务。
-5. 需要回退时，断开连接并停止新宿主，停用新包、启用保存的旧附加包，重新加载世界。
-   用保存的旧环境启动旧宿主并重连；如需回退世界状态，再恢复对应世界备份。
+3. 按[附加包替换步骤](#replace-addon)安装配套的候选包。用新环境启动宿主，
+   [验证当前构建](#verify-addon)后，再接入业务。
 
-当前版本没有 v1 回退。回退意味着重新部署**Python 包与附加包**的完整旧版本，然后重新连接。
+**回退时**，仍按[同一套替换步骤](#replace-addon)导入保存的附加包，即使保存包的版本更低。
+只有需要回退世界状态时，才在启用保存的包之前恢复世界备份。用保存的环境启动旧宿主，
+重连并按该版本的协议和能力集验证。要恢复 MCBEWS/1，必须一起部署 V1 宿主和附加包；
+当前 SDK 没有 V1 模式。
 
-- 新旧版本无法协商：新服务拒绝旧附加包，新附加包拒绝旧服务的业务帧。
-- 重连会建立新代次和新会话。旧请求、流、审批与重组状态不会恢复。
-- 已执行的世界命令不会撤销，副作用也不会自动重放。
-- 如果回退必须恢复 v1 行为，就要同时恢复旧 Python 包与旧附加包资产；
-  当前版本无法通过配置切回 v1 模式。
+重连会建立新的代次和会话。旧请求、流、审批与分片重组状态不会恢复。
+已执行的世界命令不会撤销或自动重放。
 
 ## 没有变化的部分
 

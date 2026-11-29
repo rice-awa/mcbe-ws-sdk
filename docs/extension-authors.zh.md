@@ -51,15 +51,17 @@ startAddon(registerCustomGreeting);
 ```
 
 [`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
-使用 `startAddon` 传入的注册函数。启动入口负责等待世界就绪、启动载体，
-并在对端协商前注册处理器。要添加自己的方法，只需要改示例中的方法名、处理器和校验器。
+使用 `startAddon` 传入的注册函数。启动入口负责等待世界就绪、启动载体。
+如果配置回调返回 Promise，启动入口会等它完成，再允许对端协商。
+要添加自己的方法，只需要改示例中的方法名、处理器和校验器。
 校验器返回一条消息表示拒绝，返回 `null` 表示通过。处理器接收
 `(method, payload, context)`，返回对象或 Promise。上下文包含 `caller`、
 `requestVersion`、`metadata`、`client` 与 `cancellation`。
 
 如果没有 `addon/.env`，先将 `addon/.env.example` 复制为 `addon/.env`。
 执行 `npm ci --prefix addon` 和 `npm --prefix addon run mcaddon:base`。
-导入这次生成的包，在目标世界开启 **实验 → 测试版 API（Beta APIs）** 并启用它。
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](migration.md#replace-addon)换成自定义包。
+首次安装时，导入自定义包，在目标世界开启 **实验 → 测试版 API（Beta APIs）** 并启用它。
 连接达到 `READY_V2` 后，可以试试与路由器测试相同的两组参数：
 
 ```python

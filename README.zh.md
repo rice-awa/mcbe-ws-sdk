@@ -44,12 +44,13 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
 ## 运行第一个玩家快照
 
 从一次成功的 [Actions 运行](https://github.com/rice-awa/mcbe-ws-sdk/actions)下载
-`mcbe-ws-sdk-integration`。使用 Python 3.11+ 安装其中的 wheel，再运行同目录的
-`server.py`，无需安装 Node.js。将 `mc-ws-sdk-base.mcaddon`（或完整的
+`mcbe-ws-sdk-integration`。使用 Python 3.11+ 安装其中的 wheel，无需安装 Node.js。
+如果已经安装了 MCBE-WS-SDK，请先按[附加包替换步骤](docs/migration.zh.md#replace-addon)操作。
+首次安装时，将 `mc-ws-sdk-base.mcaddon`（或完整的
 `mc-ws-sdk.mcaddon`）导入 Minecraft，在目标世界开启
 **实验 → 测试版 API（Beta APIs）** 并启用附加包。
 
-在同一台机器的 Minecraft 中执行 `/wsserver 127.0.0.1:8080`。
+运行 `python server.py`，再在同一台机器的 Minecraft 中执行 `/wsserver 127.0.0.1:8080`。
 Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`，快照会出现在终端。
 按 `Ctrl+C` 停止服务。
 

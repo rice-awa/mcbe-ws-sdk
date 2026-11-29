@@ -56,13 +56,16 @@ Minecraft world (companion addon) ←── /wsserver ──→ Python app (Mcbe
 
 Download `mcbe-ws-sdk-integration` from a successful
 [Actions run](https://github.com/rice-awa/mcbe-ws-sdk/actions). Install the wheel
-with Python 3.11+ and run the included `server.py`; Node.js is not needed.
-Import `mc-ws-sdk-base.mcaddon` (or the full `mc-ws-sdk.mcaddon`), enable
-**Experiments → Beta APIs** and activate the pack in the target world.
+with Python 3.11+; Node.js is not needed. If MCBE-WS-SDK is already installed,
+follow the [pack replacement steps](docs/migration.md#replace-addon). For a
+first install, import `mc-ws-sdk-base.mcaddon` (or the full
+`mc-ws-sdk.mcaddon`), enable **Experiments → Beta APIs** and activate the pack
+in the target world.
 
-Run `/wsserver 127.0.0.1:8080` in Minecraft on the same machine. When the
-Python terminal prints `READY_V2`, say `!player` in chat. Your snapshot appears
-in the terminal. Press `Ctrl+C` to stop the server.
+Start `python server.py`, then run `/wsserver 127.0.0.1:8080` in Minecraft on
+the same machine. When the Python terminal prints `READY_V2`, say `!player`
+in chat. Your snapshot appears in the terminal. Press `Ctrl+C` to stop the
+server.
 
 [Full quickstart, LAN setup and source builds](docs/getting-started.md) ·
 [Try more commands and streams](examples/addon-server/README.md)

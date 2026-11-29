@@ -36,6 +36,8 @@ game. Check the game version and platform you deploy to.
 
 ## Build
 
+From `addon/`, copy `.env.example` to `.env` if you do not have one yet.
+
 ```bash
 npm ci
 npm run build       # tsc type-check + esbuild bundle
@@ -43,8 +45,8 @@ npm run mcaddon     # assemble the .mcaddon
 ```
 
 The default package ships the complete capability set: the two read-only
-snapshots, `demo.echo`, the `demo.ticks` stream and `run_world_command`. To use
-it, import `dist/packages/mc-ws-sdk.mcaddon`.
+snapshots, `demo.echo`, the `demo.ticks` stream and `run_world_command`. Its
+archive is `dist/packages/mc-ws-sdk.mcaddon`.
 
 The lean package contains only the two read-only snapshots:
 
@@ -56,7 +58,8 @@ npm run mcaddon:base
 Passing `--base` or setting `MCBE_BASE=1` makes the build start from
 `scripts/main.ts`, while the default build starts from `scripts/main.demo.ts`.
 Both variants write the same final file, `dist/scripts/main.js`, and the lean
-pack is named `mc-ws-sdk-base.mcaddon`. `lib/` only holds intermediate
+pack is named `mc-ws-sdk-base.mcaddon`. Copy a packaged archive out of
+`dist/` before building the other variant. `lib/` only holds intermediate
 type-check output, and the game never loads it.
 
 The bundle leaves `@minecraft/server`, `@minecraft/server-ui` and
@@ -64,6 +67,9 @@ The bundle leaves `@minecraft/server`, `@minecraft/server-ui` and
 their versions.
 
 ## Enable in a world
+
+If MCBE-WS-SDK is already installed, [replace the installed packs](../docs/migration.md#replace-addon)
+to switch builds or variants. For a first install:
 
 1. Import the generated `.mcaddon` into Minecraft, or copy the behavior and
    resource packs.

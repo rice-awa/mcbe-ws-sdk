@@ -31,6 +31,8 @@ SDK、npm 项目、pack、协议和 Script API 各自独立编号，
 
 ## 构建
 
+在 `addon/` 目录下，如果没有 `.env`，先将 `.env.example` 复制为 `.env`。
+
 ```bash
 npm ci
 npm run build       # tsc 类型检查 + esbuild 打包
@@ -38,7 +40,7 @@ npm run mcaddon     # 组装 .mcaddon
 ```
 
 默认包包含完整的能力集：两个只读快照、`demo.echo`、`demo.ticks` 流和
-`run_world_command`。导入 `dist/packages/mc-ws-sdk.mcaddon` 即可使用。
+`run_world_command`。归档位于 `dist/packages/mc-ws-sdk.mcaddon`。
 
 精简包只包含两个只读快照：
 
@@ -49,12 +51,16 @@ npm run mcaddon:base
 
 传入 `--base` 或设置 `MCBE_BASE=1` 时，构建以 `scripts/main.ts` 为入口；默认构建则使用
 `scripts/main.demo.ts`。两个变体最终都输出到同一个文件 `dist/scripts/main.js`，
-精简包的产物是 `mc-ws-sdk-base.mcaddon`。`lib/` 只是类型检查产生的中间文件，游戏不会加载它。
+精简包的产物是 `mc-ws-sdk-base.mcaddon`。构建另一种变体前先把已有归档复制到
+`dist/` 之外。`lib/` 只是类型检查产生的中间文件，游戏不会加载它。
 
 打包时，`@minecraft/server`、`@minecraft/server-ui` 和
 `@minecraft/server-gametest` 作为外部模块保留，它们的版本由包清单指定。
 
 ## 在世界中启用
+
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](../docs/migration.zh.md#replace-addon)
+切换构建或变体。首次安装按下列步骤操作：
 
 1. 将生成的 `.mcaddon` 导入 Minecraft，或手动复制行为包 / 资源包。
 2. 打开**目标世界**设置（新建世界，或对已有世界点**编辑**）。

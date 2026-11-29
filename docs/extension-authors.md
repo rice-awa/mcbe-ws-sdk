@@ -59,8 +59,9 @@ startAddon(registerCustomGreeting);
 
 [`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
 uses the registration function passed to it by `startAddon`. The bootstrap
-manages world readiness and the transport, and registers your handler before
-the peer can negotiate. For your own method, change the name, handler and
+manages world readiness and the transport. If your configuration callback
+returns a Promise, the bootstrap waits for it before allowing peers to
+negotiate. For your own method, change the name, handler and
 validator in that example. A validator returns a message to reject input;
 return `null` to accept it. A handler receives `(method, payload, context)` and
 returns an object or a Promise. The context carries `caller`, `requestVersion`,
@@ -68,8 +69,10 @@ returns an object or a Promise. The context carries `caller`, `requestVersion`,
 
 If `addon/.env` is missing, copy `addon/.env.example` to `addon/.env`.
 Run `npm ci --prefix addon` and `npm --prefix addon run mcaddon:base`.
-Import that build and activate it in a world with **Experiments → Beta APIs**
-enabled. After `READY_V2`, try the same two inputs used by the router test:
+If MCBE-WS-SDK is already installed, [replace it with the custom build](migration.md#replace-addon).
+For a first install, import the custom build and activate it in a world with
+**Experiments → Beta APIs** enabled. After `READY_V2`, try the same two inputs
+used by the router test:
 
 ```python
 from mcbe_ws_sdk import RemoteCallError

@@ -22,6 +22,9 @@ Python 终端会显示发言玩家的只读快照。
 
 ## 导入附加包并开启 Beta APIs {#world-setup}
 
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](migration.md#replace-addon)操作，
+然后直接[运行 `!player`](#run-player)。切换包变体也一样。首次安装按下列步骤操作：
+
 1. 将**其中一个** `.mcaddon` 文件导入 Minecraft。
 2. 打开**目标世界**设置，在 **实验**（Experiments）中开启 **测试版 API（Beta APIs）**。
 3. 启用行为包（如有提示，也启用配套资源包）。
@@ -29,7 +32,7 @@ Python 终端会显示发言玩家的只读快照。
 
 开启实验性玩法可能使世界无法解锁部分成就，建议使用专用测试世界。
 
-## 运行 `!player`
+## 运行 `!player` {#run-player}
 
 在解压目录创建并激活虚拟环境，再按下载到的实际文件名安装 wheel：
 
