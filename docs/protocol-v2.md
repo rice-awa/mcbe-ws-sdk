@@ -229,6 +229,11 @@ await bridge.notify(connection_id, "demo.event", {"value": 1})
 stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
 ```
 
+The notification example assumes the addon registers a handler for `demo.event`.
+The wire codec accepts values such as `null`, but ordinary capability handlers
+on both sides take a JSON object as their parameters. A non-object request gets
+`INVALID_PARAMS`; a non-object notification is dropped.
+
 `bridge.ready(connection_id)` waits for negotiation to finish and returns the
 negotiated connection (version, features and endpoint). Hooks already run after
 `READY_V2`, so they normally do not need it.

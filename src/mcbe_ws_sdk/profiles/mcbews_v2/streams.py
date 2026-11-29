@@ -228,7 +228,7 @@ class StreamManager:
         opening = self.opening.get(stream.id)
         if opening is not None:
             opening.cancel()
-        self._control({"v": "MCBEWS/2", "kind": "stream_cancel", "id": stream.id})
+        self._control({"v": MANIFEST["protocol"], "kind": "stream_cancel", "id": stream.id})
 
     def receive(self, message: dict[str, Any], context: CapabilityContext) -> None:
         """Route a complete stream message without waiting on business work."""
@@ -256,7 +256,7 @@ class StreamManager:
                     self.tombstones[stream_id] = now + self.cfg["tombstone_ms"] / 1000
                 self._control(
                     {
-                        "v": "MCBEWS/2",
+                        "v": MANIFEST["protocol"],
                         "kind": "stream_error",
                         "id": stream_id,
                         "seq": 0,
@@ -315,7 +315,7 @@ class StreamManager:
     ) -> None:
         seq = 0
         iterator: AsyncIterator[Any] | None = None
-        base = {"v": "MCBEWS/2", "id": message["id"], "meta": message.get("meta", {})}
+        base = {"v": MANIFEST["protocol"], "id": message["id"], "meta": message.get("meta", {})}
         try:
             if handler is None:
                 raise StreamError("UNSUPPORTED_METHOD")

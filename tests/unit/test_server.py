@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from mcbe_ws_sdk.config import GatewaySettings, WebsocketTransportConfig
 from mcbe_ws_sdk.errors import ServerLifecycleError
@@ -49,6 +51,38 @@ class RecordingSink(DefaultResponseSink):
 
 async def _send_noop(payload: str) -> None:
     return None
+
+
+@pytest.mark.parametrize(
+    ("raw", "warning"),
+    [
+        (_player_frame("Alice", "hello"), None),
+        (b'{"missing":', "invalid_json"),
+        (b"null", "non_object_frame_dropped"),
+    ],
+)
+async def test_inbound_parses_once_and_observers_get_original_frame(
+    monkeypatch: pytest.MonkeyPatch, raw: str | bytes, warning: str | None
+) -> None:
+    server = McbeServer()
+    state = ConnectionState(ready=True)
+    observed: list[tuple[ConnectionState, str | bytes]] = []
+    decoded: list[str | bytes] = []
+
+    def loads(value: str | bytes) -> Any:
+        decoded.append(value)
+        return json.loads(value)
+
+    server.manager.event_bus.subscribe(
+        WsEventType.RAW_INBOUND, lambda state, raw: observed.append((state, raw)), weak=False
+    )
+    monkeypatch.setattr("mcbe_ws_sdk.server.json", SimpleNamespace(loads=loads))
+    with capture_logs() as logs:
+        await server._handle_raw(state, raw)
+
+    assert decoded == [raw]
+    assert observed == [(state, raw)]
+    assert [log["event"] for log in logs] == ([] if warning is None else [warning])
 
 
 @pytest.mark.asyncio

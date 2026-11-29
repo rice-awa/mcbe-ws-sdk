@@ -119,6 +119,8 @@ async def test_empty_advertised_features_bind_endpoint_and_wrapper() -> None:
             await selection.endpoint.request("test", {}, metadata={"x": 1})
         with pytest.raises(NegotiationError, match="notifications"):
             await selection.endpoint.notify("test", {})
+        with pytest.raises(NegotiationError, match="notifications/1"):
+            await bridge.notify(hook.state.id, "test", {})
         with pytest.raises(NegotiationError, match="stream"):
             await selection.endpoint.request("test", {}, require={"stream/1"})
         with pytest.raises(NegotiationError, match="metadata"):

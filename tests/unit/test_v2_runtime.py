@@ -188,12 +188,17 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
         with pytest.raises(RemoteCallError) as failure:
             await asyncio.wait_for(endpoint.request("ts.cycle", {}), 5)
         assert failure.value.code == "HANDLER_FAILED"
-        await endpoint.notify("ts.notice", {"hello": "world"}, metadata=meta)
+        assert hook.state.requests is not None
+        pending_before = hook.state.requests.pending_count
+        await bridge.notify(
+            hook.state.id, "ts.notice", {"hello": "world"}, metadata=meta, trace_id="notice_trace"
+        )
+        assert hook.state.requests.pending_count == pending_before
         notice_event = await asyncio.wait_for(events.get(), 5)
         assert notice_event == {
             "type": "notification",
             "payload": {"hello": "world"},
-            "metadata": meta,
+            "metadata": {**meta, "sdk.trace_id": "notice_trace"},
         }
         await write(
             {

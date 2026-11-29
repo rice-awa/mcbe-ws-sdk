@@ -247,7 +247,10 @@ export class StreamManager {
     stream.start(options);
     try {
       await this.operation(
-        this.services.send({ v: "MCBEWS/2", kind: "stream_open", id, method, params, meta }, () => !stream.active),
+        this.services.send(
+          { v: MANIFEST.protocol, kind: "stream_open", id, method, params, meta },
+          () => !stream.active
+        ),
         stream.cancellation
       );
     } catch (error) {
@@ -283,7 +286,7 @@ export class StreamManager {
         this.tombstones.set(id, now + this.limits.tombstone_ms);
       }
       this.control({
-        v: "MCBEWS/2",
+        v: MANIFEST.protocol,
         kind: "stream_error",
         id,
         seq: 0,
@@ -319,7 +322,7 @@ export class StreamManager {
         if (item.done) {
           await this.operation(
             this.services.send(
-              { v: "MCBEWS/2", kind: "stream_end", id, seq: production.sequence },
+              { v: MANIFEST.protocol, kind: "stream_end", id, seq: production.sequence },
               () => production.terminal
             ),
             production.cancellation
@@ -328,7 +331,7 @@ export class StreamManager {
         }
         await this.operation(
           this.services.send(
-            { v: "MCBEWS/2", kind: "stream_item", id, seq: production.sequence, item: item.value },
+            { v: MANIFEST.protocol, kind: "stream_item", id, seq: production.sequence, item: item.value },
             () => production.terminal
           ),
           production.cancellation
@@ -340,7 +343,13 @@ export class StreamManager {
         const code = error instanceof StreamError ? error.code : "HANDLER_FAILED";
         await this.operation(
           this.services.send(
-            { v: "MCBEWS/2", kind: "stream_error", id, seq: production.sequence, error: { code, message: code } },
+            {
+              v: MANIFEST.protocol,
+              kind: "stream_error",
+              id,
+              seq: production.sequence,
+              error: { code, message: code },
+            },
             () => production.terminal
           ),
           production.cancellation
@@ -387,7 +396,7 @@ export class StreamManager {
   }
 
   cancelRemote(id: string): void {
-    this.control({ v: "MCBEWS/2", kind: "stream_cancel", id });
+    this.control({ v: MANIFEST.protocol, kind: "stream_cancel", id });
   }
 
   private control(message: Message): void {

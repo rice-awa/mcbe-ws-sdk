@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+import mcbe_ws_sdk.profiles.mcbews_v2.runtime as v2_runtime
 from mcbe_ws_sdk.config import FlowControlSettings, GatewaySettings
 from mcbe_ws_sdk.errors import RequestClosedError
 from mcbe_ws_sdk.gateway.connection import ConnectionState
@@ -103,7 +104,10 @@ async def test_old_addon_never_downgrades_and_times_out() -> None:
 
 
 @pytest.mark.asyncio
-async def test_real_node_addon_negotiates_and_exchanges_v2() -> None:
+async def test_real_node_addon_negotiates_renews_and_exchanges_v2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(v2_runtime._NEGOTIATION, "refresh_ms", 500)
     typescript([])
     process = await asyncio.create_subprocess_exec(
         "node",
@@ -120,6 +124,7 @@ async def test_real_node_addon_negotiates_and_exchanges_v2() -> None:
     hook = RecordingHook()
     server = _server(hook, bridge)
     websocket = QueueWebSocket(auto_negotiate=False)
+    lease_acks: asyncio.Queue[str] = asyncio.Queue()
 
     async def write(item: dict[str, Any]) -> None:
         assert process.stdin is not None
@@ -139,7 +144,10 @@ async def test_real_node_addon_negotiates_and_exchanges_v2() -> None:
         while line := await process.stdout.readline():
             event = json.loads(line)
             assert event["type"] == "frame"
-            await websocket.push(_player_frame("MCBEWS_BRIDGE", event["frame"]))
+            frame = event["frame"]
+            await websocket.push(_player_frame("MCBEWS_BRIDGE", frame))
+            if frame.endswith("|lease"):
+                lease_acks.put_nowait(frame)
 
     websocket.on_send = send
     reader = asyncio.create_task(read_node())
@@ -149,6 +157,7 @@ async def test_real_node_addon_negotiates_and_exchanges_v2() -> None:
     try:
         selected = await asyncio.wait_for(bridge.ready(hook.state.id), 5)
         assert selected.version == "MCBEWS/2"
+        assert selected.endpoint is not None
         meta = {"unknown": {"list": [1, None, "玩家"]}}
         result = await bridge.request(hook.state.id, "ts.echo", {"n": 1}, metadata=meta)
         assert result["result"]["payload"] == {"n": 1}
@@ -157,12 +166,21 @@ async def test_real_node_addon_negotiates_and_exchanges_v2() -> None:
         assert "stream/1" in selected.features
         with pytest.raises(NegotiationError, match="credit"):
             await bridge.request(hook.state.id, "ts.echo", {}, require={"credit/1"})
+        # A second refresh is only sent after Python accepts the first lease ack.
+        async with asyncio.timeout(3):
+            for _ in range(2):
+                assert await lease_acks.get() == f"MCBEWS2N|{selected.endpoint.epoch}|lease"
     finally:
         await _stop(websocket, task)
         await write({"op": "close"})
         process.stdin.close()
         await asyncio.wait_for(process.wait(), 5)
         await reader
+    assert any(
+        json.loads(payload).get("body", {}).get("commandLine")
+        == f"scriptevent mcbews:negotiate_v2 MCBEWS2X|{selected.endpoint.epoch}"
+        for payload in websocket.sent
+    )
 
 
 @pytest.mark.asyncio

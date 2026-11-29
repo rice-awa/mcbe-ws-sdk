@@ -158,7 +158,7 @@ export class V2Endpoint implements V2CapabilityClient {
       }
       if (active) {
         void this.send(
-          { v: "MCBEWS/2", kind: "request", id, method, params, meta: this.metadata(options) },
+          { v: MANIFEST.protocol, kind: "request", id, method, params, meta: this.metadata(options) },
           () => !active
         ).catch((error: unknown) => entry.reject(error));
       }
@@ -172,7 +172,7 @@ export class V2Endpoint implements V2CapabilityClient {
 
   async notify(method: string, params: unknown, options: V2CallOptions = {}): Promise<void> {
     this.checkFeatures(options, "notifications/1");
-    await this.send({ v: "MCBEWS/2", kind: "notification", method, params, meta: this.metadata(options) });
+    await this.send({ v: MANIFEST.protocol, kind: "notification", method, params, meta: this.metadata(options) });
   }
 
   /** Register an async iterable producer; an active call keeps its captured handler. */
@@ -196,7 +196,7 @@ export class V2Endpoint implements V2CapabilityClient {
   }
 
   async receive(frame: string, source: string): Promise<void> {
-    if (this.closed || !frame.startsWith(`MCBEWS2|p.${this.epoch}.`)) return;
+    if (this.closed || !frame.startsWith(`${MANIFEST.carrier.prefix}|p.${this.epoch}.`)) return;
     const message = this.pool.receive(this.epoch, source, frame, "down");
     if (!message) return;
     if (typeof message.kind === "string" && message.kind.startsWith("stream_")) {
@@ -243,7 +243,7 @@ export class V2Endpoint implements V2CapabilityClient {
       }
     }
     try {
-      await this.send({ v: "MCBEWS/2", kind: "response", id: message.id, result, meta });
+      await this.send({ v: MANIFEST.protocol, kind: "response", id: message.id, result, meta });
     } catch (error) {
       if (!(error instanceof V2ProtocolError)) throw error;
       await this.replyError(message, "HANDLER_FAILED", "invalid handler result");
@@ -255,7 +255,7 @@ export class V2Endpoint implements V2CapabilityClient {
     const traceId = typeof meta["sdk.trace_id"] === "string" ? meta["sdk.trace_id"] : undefined;
     return {
       caller: { kind: "server", source },
-      requestVersion: 2,
+      requestVersion: MANIFEST.negotiation.version_number,
       metadata: meta,
       client: {
         request: (method, params, options = {}) => this.request(method, params, { traceId, ...options }),
@@ -267,7 +267,7 @@ export class V2Endpoint implements V2CapabilityClient {
 
   private async replyError(message: Message, code: string, detail: string): Promise<void> {
     await this.send({
-      v: "MCBEWS/2",
+      v: MANIFEST.protocol,
       kind: "response",
       id: message.id,
       error: { code, message: detail },

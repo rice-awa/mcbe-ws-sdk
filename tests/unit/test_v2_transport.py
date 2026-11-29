@@ -39,6 +39,26 @@ def frame(tid: str = "a.e.1", i: int = 1, n: int = 2, content: str = "x") -> str
     return f"MCBEWS2|{tid}|{i}/{n}|{content}"
 
 
+def test_notification_frame_matches_the_v2_wire_contract() -> None:
+    obj = {
+        "v": "MCBEWS/2",
+        "kind": "notification",
+        "method": "demo.event",
+        "params": {"text": "Hi @a"},
+    }
+    tid = "p.epoch.1"
+    expected = (
+        'MCBEWS2|p.epoch.1|1/1|{"v":"MCBEWS/2","kind":"notification",'
+        r'"method":"demo.event","params":{"text":"Hi \u0040a"}}'
+    )
+    assert fragment(obj, tid, "down") == [expected]
+    assert typescript([{"op": "fragment", "message": obj, "tid": tid, "direction": "down"}])[0][
+        "frames"
+    ] == [expected]
+    (payload,) = downstream_payloads(obj, tid)
+    assert json.loads(payload)["body"]["commandLine"] == f"scriptevent mcbews:packet_v2 {expected}"
+
+
 @pytest.mark.parametrize("kind", ["request", "response"])
 @pytest.mark.parametrize("direction,tid", [("down", "p.e.2"), ("up", "a.e.2")])
 def test_large_cross_language_both_directions(kind: str, direction: str, tid: str) -> None:

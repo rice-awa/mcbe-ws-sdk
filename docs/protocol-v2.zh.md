@@ -198,6 +198,9 @@ await bridge.notify(connection_id, "demo.event", {"value": 1})
 stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
 ```
 
+通知示例要求附加包已注册 `demo.event` 处理器。线协议允许 `null` 等值，但两端的普通能力处理器都要求参数为 JSON 对象。
+参数不是对象时，请求会收到 `INVALID_PARAMS`，通知则会被丢弃。
+
 `bridge.ready(connection_id)` 会等待协议协商完成，并返回协商得到的连接（版本、功能和端点）。
 钩子本来就运行在 `READY_V2` 之后，所以通常不需要再调用它。
 

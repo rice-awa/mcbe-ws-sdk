@@ -15,7 +15,7 @@ from mcbe_ws_sdk.errors import RemoteCallError, RequestClosedError, RequestTimeo
 from mcbe_ws_sdk.gateway.sender import SendPriority
 from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST, V2ProtocolError
 from mcbe_ws_sdk.profiles.mcbews_v2.streams import IncomingStream, StreamManager, StreamRegistry
-from mcbe_ws_sdk.profiles.mcbews_v2.transport import ReassemblyPool, limits, send_downstream
+from mcbe_ws_sdk.profiles.mcbews_v2.transport import PREFIX, ReassemblyPool, limits, send_downstream
 from mcbe_ws_sdk.tracing import current_trace, trace_scope
 
 if TYPE_CHECKING:
@@ -24,8 +24,10 @@ if TYPE_CHECKING:
 
 _CATEGORY = "addon.v2"
 _NEGOTIATION_CATEGORY = "addon.v2.negotiation"
-_VERSION = "MCBEWS/2"
+_VERSION = str(MANIFEST["protocol"])
 _NEGOTIATION = MANIFEST["negotiation"]
+_VERSION_NUMBER = int(_NEGOTIATION["version_number"])
+_VERSION_TOKEN = str(_VERSION_NUMBER)
 _ADMISSION = MANIFEST["admission"]
 _TRUSTED_PLAYER = str(MANIFEST["carrier"]["trusted_player"])
 
@@ -128,7 +130,7 @@ class V2Bridge:
                         await send_hello(f"{_NEGOTIATION['hello_prefix']}|{attempt}")
                         epoch, _features = await discovery.challenge
                         discovery.confirming = True
-                        await send_hello(f"MCBEWS2C|{attempt}|{epoch}")
+                        await send_hello(f"{_NEGOTIATION['confirm_prefix']}|{attempt}|{epoch}")
                         selection: NegotiatedConnection = await pending.future
                         succeeded = True
                         return selection
@@ -200,7 +202,7 @@ class V2Bridge:
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", epoch):
                 fail("INVALID_NEGOTIATION", "invalid negotiated epoch")
                 return
-            if version != "2":
+            if version != _VERSION_TOKEN:
                 fail("UNSUPPORTED_PROTOCOL", "unsupported protocol version")
                 return
             features = tokens.split(",") if tokens else []
@@ -241,7 +243,7 @@ class V2Bridge:
                 ack: asyncio.Future[None] = asyncio.get_running_loop().create_future()
                 self._lease_acks[connection_id] = ack
                 async with asyncio.timeout(_NEGOTIATION["refresh_ms"] / 1000):
-                    await send(f"MCBEWS2R|{endpoint.epoch}")
+                    await send(f"{_NEGOTIATION['refresh_prefix']}|{endpoint.epoch}")
                     await ack
                 self._lease_acks.pop(connection_id, None)
         except asyncio.CancelledError:
@@ -320,6 +322,24 @@ class V2Bridge:
             raise NegotiationError("UNSUPPORTED_PROTOCOL", "no MCBEWS/2 endpoint")
         return await selection.endpoint.request(
             method, params, metadata=metadata, trace_id=trace_id, require=required
+        )
+
+    async def notify(
+        self,
+        connection_id: UUID,
+        method: str,
+        params: dict[str, Any],
+        *,
+        metadata: dict[str, Any] | None = None,
+        trace_id: str | None = None,
+        require: Collection[str] = (),
+    ) -> None:
+        """Wait for negotiation and send a notification without waiting for a reply."""
+        selection = await self.ready(connection_id)
+        if selection.endpoint is None:
+            raise NegotiationError("UNSUPPORTED_PROTOCOL", f"no {_VERSION} endpoint")
+        await selection.endpoint.notify(
+            method, params, metadata=metadata, trace_id=trace_id, require=require
         )
 
     async def stream(
@@ -425,7 +445,7 @@ class V2Bridge:
         if endpoint is not None and send is not None:
             try:
                 async with asyncio.timeout(min(self.negotiation_timeout_seconds, 1.0)):
-                    await send(f"MCBEWS2X|{endpoint.epoch}")
+                    await send(f"{_NEGOTIATION['close_prefix']}|{endpoint.epoch}")
             except Exception:
                 pass
 
@@ -616,7 +636,7 @@ class V2Endpoint:
 
     async def receive(self, frame: str, *, source: str) -> None:
         """Pair responses inline and admit incoming calls to the business dispatcher."""
-        if self._closed or not frame.startswith(f"MCBEWS2|a.{self.epoch}."):
+        if self._closed or not frame.startswith(f"{PREFIX}|a.{self.epoch}."):
             return
         message = self._owner.pool.receive(str(self._state.id), source, frame, "up")
         if message is None:
@@ -632,7 +652,7 @@ class V2Endpoint:
                 message,
                 CapabilityContext(
                     caller=source,
-                    request_version=2,
+                    request_version=_VERSION_NUMBER,
                     metadata=message.get("meta", {}),
                     connection_id=str(self._state.id),
                     client=self,
@@ -693,7 +713,7 @@ class V2Endpoint:
         metadata = message.get("meta", {})
         context = CapabilityContext(
             caller=source,
-            request_version=2,
+            request_version=_VERSION_NUMBER,
             metadata=metadata,
             connection_id=str(self._state.id),
             client=self,

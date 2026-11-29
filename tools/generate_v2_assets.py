@@ -23,6 +23,10 @@ def _ts_string(value: str) -> str:
 
 def render() -> str:
     lines = ["/** Generated from v2 manifest/vectors; do not edit. */"]
+    assets = {
+        name: json.loads((ASSETS / f"{name}.json").read_text()) for name in ("manifest", "vectors")
+    }
+    version_number = assets["manifest"]["negotiation"]["version_number"]
     types = {
         "manifest": (
             "{ protocol: string; fields: Record<string, { required: string[]; optional?: "
@@ -30,6 +34,8 @@ def render() -> str:
             "token_pattern: string; metadata: { reserved: string[] }; errors: string[]; "
             "carrier: { event: string; prefix: string; frame: string; trusted_player: string "
             "}; negotiation: { event: string; hello_prefix: string; response_prefix: string; "
+            "confirm_prefix: string; refresh_prefix: string; close_prefix: string; "
+            f"version_number: {version_number}; "
             "versions: string[]; features: string[]; required: boolean; max_attempts: number; "
             "hello: string; response: string; confirm: string; ready: string; busy: string; "
             "refresh: string; lease_ack: string; close: string; epoch: string; acceptance: "
@@ -45,8 +51,7 @@ def render() -> str:
         ),
     }
     lines.append("export type Vector = { name: string; message: unknown; expected: string };")
-    for name in types:
-        value = json.loads((ASSETS / f"{name}.json").read_text())
+    for name, value in assets.items():
         literal = _ts_string(json.dumps(value, ensure_ascii=True, separators=(",", ":")))
         lines.append(f"export const {name.upper()} = JSON.parse({literal}) as {types[name]};")
     return "\n".join(lines) + "\n"

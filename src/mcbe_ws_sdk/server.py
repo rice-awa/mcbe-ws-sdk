@@ -75,6 +75,7 @@ _REJECT_NOTICE = str(_ADMISSION["reject_notice"])
 _TRUSTED_BRIDGE_PLAYER = str(MANIFEST["carrier"]["trusted_player"])
 _V2_FRAME_PREFIX = f"{MANIFEST['carrier']['prefix']}|"
 _OLD_BUSINESS_PREFIXES = ("MCBEWS|", "mcbews:")
+_INVALID_JSON = object()
 
 
 class McbeServer:
@@ -549,11 +550,10 @@ class McbeServer:
     async def _handle_raw(self, state: ConnectionState, raw: str | bytes) -> None:
         """Capture inbound metadata and restore request correlation before routing."""
         try:
-            packet = json.loads(raw)
+            data: object = json.loads(raw)
         except (ValueError, TypeError):
-            packet = {}
-        if not isinstance(packet, dict):
-            packet = {}
+            data = _INVALID_JSON
+        packet = data if isinstance(data, dict) else {}
         header = packet.get("header", {})
         body = packet.get("body", {})
         header = header if isinstance(header, dict) else {}
@@ -603,17 +603,14 @@ class McbeServer:
                     frame_type=purpose,
                     classification="external_echo" if echo else "inbound",
                 )
-            await self._route_raw(state, raw)
+            await self._route_raw(state, raw, data)
 
-    async def _route_raw(self, state: ConnectionState, raw: str | bytes) -> None:
+    async def _route_raw(self, state: ConnectionState, raw: str | bytes, data: object) -> None:
         """Route one inbound WS frame; business paths require ``state.ready``."""
         if state.ready:
             await self._emit_event(state, WsEventType.RAW_INBOUND, state, raw)
 
-        data: dict[str, Any] | None = None
-        try:
-            data = json.loads(raw)
-        except (json.JSONDecodeError, ValueError, TypeError):
+        if data is _INVALID_JSON:
             logger.warning(
                 "invalid_json",
                 connection_id=str(state.id),

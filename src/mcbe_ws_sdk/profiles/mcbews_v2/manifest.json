@@ -115,6 +115,10 @@
     "event": "mcbews:negotiate_v2",
     "hello_prefix": "MCBEWS2H",
     "response_prefix": "MCBEWS2N",
+    "confirm_prefix": "MCBEWS2C",
+    "refresh_prefix": "MCBEWS2R",
+    "close_prefix": "MCBEWS2X",
+    "version_number": 2,
     "versions": [
       "MCBEWS/2"
     ],

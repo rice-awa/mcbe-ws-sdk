@@ -1,1 +1,1 @@
-"""Opt-in MCBEWS/2 protocol; legacy defaults remain unchanged."""
+"""MCBEWS/2 wire profile and runtime."""
