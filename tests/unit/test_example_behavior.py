@@ -14,6 +14,7 @@ from mcbe_ws_sdk import (
     McbeServer,
     NegotiationError,
     OutboundText,
+    PlayerMessageEvent,
     V2Bridge,
 )
 from mcbe_ws_sdk.profiles.mcbews_v2.transport import COMMAND_PREFIX
@@ -132,6 +133,29 @@ async def test_addon_example_reports_stream_unavailable_without_retry() -> None:
     reply = state.response_queue.get_nowait()
     assert "流失败" in reply.content and "stream/1" in reply.content
     assert state.response_queue.empty()
+
+
+async def test_player_snapshot_example_only_queries_the_named_sender() -> None:
+    module = _example("player-snapshot")
+    bridge = AsyncMock()
+    bridge.request.return_value = {"result": {"ok": True, "payload": {"players": []}}}
+    hook = module.SnapshotHook(bridge)
+    state = ConnectionState()
+
+    for body in (
+        {"message": "!player"},
+        {"sender": "  ", "message": "!player"},
+        {"sender": "@a", "message": "!player"},
+        {"sender": "玩家 Alex", "message": "player"},
+    ):
+        await hook.on_player_message(state, PlayerMessageEvent.from_event_body(body))
+    bridge.request.assert_not_awaited()
+
+    event = PlayerMessageEvent(sender="玩家 Alex", message=" !player ")
+    await hook.on_player_message(state, event)
+    bridge.request.assert_awaited_once_with(
+        state.id, "get_player_snapshot", {"target": "玩家 Alex"}
+    )
 
 
 async def test_addon_example_custom_metadata_stream_completion_and_cancel() -> None:

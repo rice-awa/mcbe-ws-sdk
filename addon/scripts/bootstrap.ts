@@ -78,14 +78,14 @@ export function initializeAfterWorldLoad(onReady?: () => void | Promise<void>): 
 }
 
 /** Register your capabilities alongside the two read-only snapshots. */
-export type ConfigureAddon = (register: typeof registerCapability) => void;
+export type ConfigureAddon = (register: typeof registerCapability) => void | Promise<void>;
 
 /** Start the bridge from your pack's entry script and register handlers before admitting peers. */
 export function startAddon(configure?: ConfigureAddon): void {
   initializeEarly();
   initializeAfterWorldLoad(async () => {
     initializeToolPlayer();
-    configure?.(registerCapability);
+    if (configure) await configure(registerCapability);
     await activateBridge(sendV2Frame);
   });
 }

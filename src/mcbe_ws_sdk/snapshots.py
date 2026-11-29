@@ -53,12 +53,15 @@ async def get_player_snapshot(
             Omitting the target also includes all players.
 
     Raises:
+        ValueError: The target is empty or contains only whitespace.
         InvalidCapabilityResultError: The reply does not contain the expected
             successful snapshot result.
 
     The bridge's remote and local request errors propagate unchanged. Use
     ``bridge.request()`` directly when you need the full reply or its metadata.
     """
+    if target is not None and not target.strip():
+        raise ValueError("snapshot target must not be blank")
     method = "get_player_snapshot"
     params = {} if target is None else {"target": target}
     response = await bridge.request(connection_id, method, params)

@@ -36,6 +36,9 @@ class SnapshotHook(NoOpHook):
     ) -> None:
         if event.message.strip() != "!player":
             return
+        # The snapshot capability treats a blank target or @a as all players.
+        if not event.sender.strip() or event.sender == "@a":
+            return
 
         try:
             snapshot = await get_player_snapshot(self.bridge, state.id, target=event.sender)

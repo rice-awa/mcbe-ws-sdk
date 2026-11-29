@@ -27,7 +27,7 @@ _PLAYER = {
 
 
 @pytest.mark.parametrize(
-    ("target", "players"), [("玩家", [_PLAYER]), (None, [{**_PLAYER, "health": None}]), (None, [])]
+    ("target", "players"), [("玩家", [_PLAYER]), (None, [{**_PLAYER, "health": None}]), ("@a", [])]
 )
 async def test_snapshot_returns_the_typed_payload(
     target: str | None, players: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
@@ -50,6 +50,18 @@ async def test_snapshot_returns_the_typed_payload(
         assert snapshot.players[0].game_mode == "Survival"
         assert snapshot.players[0].location.x == -2
     assert response == {"result": {"ok": True, "payload": payload}, "meta": {"keep": "raw"}}
+
+
+@pytest.mark.parametrize("target", ["", " \t"])
+async def test_snapshot_rejects_blank_targets(target: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge = V2Bridge()
+    request = AsyncMock(return_value={"result": {"ok": True, "payload": {"players": []}}})
+    monkeypatch.setattr(bridge, "request", request)
+
+    with pytest.raises(ValueError, match="must not be blank"):
+        await get_player_snapshot(bridge, uuid4(), target=target)
+
+    request.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
