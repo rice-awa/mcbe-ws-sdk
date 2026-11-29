@@ -25,8 +25,16 @@ jobs:
       - run: mypy --no-incremental src
       - run: >-
           cp .env.example .env && npm test && npm run lint && npm run typecheck
-          && npm run build:production && npm run build:base && npm run mcaddon
-          && npm run mcaddon:base
+        working-directory: addon
+      - name: Build and retain both production addon variants
+        run: |
+          addons="$RUNNER_TEMP/mcbe-ws-sdk-addons"
+          mkdir "$addons"
+          npm run mcaddon:production
+          # The base build replaces the shared dist directory.
+          cp dist/packages/mc-ws-sdk.mcaddon "$addons/"
+          npm run mcaddon:base
+          cp dist/packages/mc-ws-sdk-base.mcaddon "$addons/"
         working-directory: addon
       - name: Verify tag matches package version
         env: {TAG: "${{ github.ref_name }}"}
@@ -34,16 +42,27 @@ jobs:
       - run: python -m build --sdist --wheel
       - run: twine check dist/* && python tools/check_dist.py dist
       - run: python -m pip wheel --no-deps dist/*.tar.gz -w /tmp/rebuilt
+      - name: Assemble the matching integration download
+        run: >-
+          python tools/bundle_integration.py "$RUNNER_TEMP/mcbe-ws-sdk-addons" dist
+          "$RUNNER_TEMP/mcbe-ws-sdk-integration"
       - name: Probe installed candidate outside the checkout
         env:
           PYTHONPATH: ""
         run: |
           python -m venv /tmp/mcbe-contract-venv
-          /tmp/mcbe-contract-venv/bin/pip install dist/*.whl
+          /tmp/mcbe-contract-venv/bin/pip install "$RUNNER_TEMP/mcbe-ws-sdk-integration/"*.whl
           cd /tmp
           /tmp/mcbe-contract-venv/bin/python "$GITHUB_WORKSPACE/tools/probe_installed_contract.py"
+          /tmp/mcbe-contract-venv/bin/python \
+            "$GITHUB_WORKSPACE/tests/smoke/probe_player_snapshot.py" "$RUNNER_TEMP/mcbe-ws-sdk-integration/server.py"
       - uses: actions/upload-artifact@v4
         with: {name: python-dist, path: dist/*, if-no-files-found: error}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcbe-ws-sdk-integration
+          path: ${{ runner.temp }}/mcbe-ws-sdk-integration/
+          if-no-files-found: error
   publish:
     needs: verify
     runs-on: ubuntu-latest
