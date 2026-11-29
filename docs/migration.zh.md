@@ -184,15 +184,15 @@ SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
 | 版本轴 | 当前值 | 含义 |
 | --- | --- | --- |
-| Python SDK | `0.3.1rc1` | `0.3.1` 的发布候选 |
-| npm 项目 | `0.3.1-rc.1` | 附加包构建项目，标记为 private，不向 npm 发布 |
+| Python SDK | `0.3.1` | 当前发布版本 |
+| npm 项目 | `0.3.1` | 附加包构建项目，标记为 private，不向 npm 发布 |
 | Pack header 与 modules | `1.1.1` | 行为包、资源包的部署版本 |
 | 线协议 | `MCBEWS/2` | 消息与协商规范 |
 | Script API 依赖 | server `2.8.0`、server-ui `2.1.0` | 游戏提供的 API |
 | Gametest | pack `1.0.0-beta`；npm `1.0.0-beta.1.26.30-stable` | 引擎模块声明与配套开发包 |
 | 最低引擎 | `[1, 26, 30]` | 声明的游戏目标，实际游戏构建仍需单独验证 |
 
-Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一个候选版本的 Python 包和附加包放在一起保存。
+Pack 版本由三个整数组成，不能带 SDK 的预发布后缀。请把同一个发布版本的 Python 包和附加包放在一起保存。
 升级 Script API 依赖既不会改变线协议，也不决定 SDK 的发布版本。
 
 <a name="replace-addon"></a>
@@ -200,8 +200,8 @@ Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一
 ## 替换已安装的附加包
 
 如果尚未安装 MCBE-WS-SDK，直接按[首次安装步骤](getting-started.md#world-setup)启用。
-本候选保留行为包和资源包各自的 UUID，将部署版本从 `1.1.0` 升至 `1.1.1`。
-同一候选的默认包、精简包和沿用仓库清单的自定义包仍共用相同的标识和版本。
+本版本保留行为包和资源包各自的 UUID，将部署版本从 `1.1.0` 升至 `1.1.1`。
+同一版本的默认包、精简包和沿用仓库清单的自定义包仍共用相同的标识和版本。
 [UUID 相同时，Minecraft 会忽略版本相同或更低的导入](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header)。
 按以下步骤可完整升级、切换同版本变体，或回退到较早的版本。
 
@@ -226,16 +226,16 @@ Pack 版本由三个整数组成，不能带 SDK 的 `rc1` 后缀。请把同一
 ## 回退与部署
 
 1. 保留当前部署使用的 wheel、附加包、宿主配置和 Python 环境，以备回退。记下版本和来源。
-2. 在候选 wheel 所在的目录执行以下命令，将它安装到独立环境：
+2. 在发布 wheel 所在的目录执行以下命令，将它安装到独立环境：
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.1rc1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.1-py3-none-any.whl
    ```
 
    Windows 下使用 `.venv-next\Scripts\pip`。在新环境中安装宿主自己的依赖，
    并在切换流量之前，先完成宿主 API 调用的迁移。
-3. 按[附加包替换步骤](#replace-addon)安装配套的候选包。用新环境启动宿主，
+3. 按[附加包替换步骤](#replace-addon)安装配套的发布包。用新环境启动宿主，
    [验证当前构建](#verify-addon)后，再接入业务。
 
 **回退时**，仍按[同一套替换步骤](#replace-addon)导入保存的附加包，即使保存包的版本更低。

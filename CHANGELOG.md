@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1rc1 — release candidate
+## 0.3.1
 
 ### Added
 
@@ -28,9 +28,15 @@
   when switching variants or rolling back. In the target world, enable
   **Experiments → Beta APIs**.
 - Automated checks cover the protocol and installed snapshot example.
-  Minecraft smoke tests and deployment rollback remain open.
+  Minecraft in-game smoke tests and the deployment rollback drill were not
+  completed for this release; see the [task list](docs/plans/ws-sdk-refactor/tasks.zh.md#最终交付要求)
+  for the outstanding checks.
 
-## 0.3.0rc1 — release candidate
+## 0.3.0rc1 — pre-release, never finalized
+
+The `0.3.0` release line was superseded before a stable `0.3.0` existed; its
+breaking changes and additions ship in `0.3.1`. The section below records what
+that pre-release contained.
 
 ### Breaking changes
 
