@@ -71,14 +71,14 @@ checkout for Python and the packs. This path also needs Node.js 22. If
 ```bash
 python -m pip install -e .
 npm ci --prefix addon
-npm --prefix addon run mcaddon:production
 npm --prefix addon run mcaddon:base
 python examples/player-snapshot/server.py
 ```
 
-The packages are in `addon/dist/packages/`. Both build commands write the same
-intermediate `dist/scripts/main.js` but create distinct archives. Follow the
-[same world setup](#world-setup) for either pack.
+Use `npm --prefix addon run mcaddon:production` instead for the default pack.
+The archive appears in `addon/dist/packages/`. Both build commands clear
+`addon/dist/` first, so copy the previous archive out before building the
+other variant. Follow the [same world setup](#world-setup) for either pack.
 
 For the broader examples, use `python examples/basic-server/server.py` for
 native commands or `python examples/addon-server/server.py` for capabilities

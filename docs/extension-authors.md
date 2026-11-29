@@ -205,8 +205,9 @@ The default addon build registers every bundled capability: `get_player_snapshot
 are in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#build).
 
 `--base` or `MCBE_BASE=1` selects `main.ts`, while the default entry is
-`main.demo.ts`. Both write to `dist/scripts/main.js`. To add your own handlers,
-use the [`startAddon` entry shown above](#custom-capability).
+`main.demo.ts`. Both write to `dist/scripts/main.js`. Copy a packaged archive
+out of `addon/dist/` before building the other variant. To add your own
+handlers, use the [`startAddon` entry shown above](#custom-capability).
 
 `run_world_command` applies the command denylist by default. To narrow it
 further, pass an explicit allowlist to `handleRunWorldCommand`. The addon must

@@ -182,7 +182,8 @@ async with stream:
 [附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#构建)。
 
 `--base` 或 `MCBE_BASE=1` 会选择 `main.ts`，默认入口则是 `main.demo.ts`，
-两者都输出到 `dist/scripts/main.js`。想添加自己的处理器，请使用
+两者都输出到 `dist/scripts/main.js`。构建另一种包前，请先把已有的包复制到
+`addon/dist/` 之外。想添加自己的处理器，请使用
 [前面的 `startAddon` 入口](#custom-capability)。
 
 `run_world_command` 默认只应用命令禁止列表，需要更严格时，可以向 `handleRunWorldCommand`

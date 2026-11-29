@@ -64,13 +64,14 @@ Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`。
 ```bash
 python -m pip install -e .
 npm ci --prefix addon
-npm --prefix addon run mcaddon:production
 npm --prefix addon run mcaddon:base
 python examples/player-snapshot/server.py
 ```
 
-生成的附加包位于 `addon/dist/packages/`。两条构建命令共用中间文件 `dist/scripts/main.js`，
-但最终分别生成不同的归档。选择一种包，并按[相同的世界设置](#world-setup)启用。
+要构建默认包，将命令换成 `npm --prefix addon run mcaddon:production`。
+附加包位于 `addon/dist/packages/`。两条构建命令都会先清空 `addon/dist/`，
+如需保留两个版本，请先把已生成的包复制到其他目录，再构建另一种。
+无论用哪种包，都按[相同的世界设置](#world-setup)启用。
 
 要试原生指令，可运行 `python examples/basic-server/server.py`；要试附加包能力和流，
 可运行 `python examples/addon-server/server.py`。两个示例都需要配套包才能完成协商。
