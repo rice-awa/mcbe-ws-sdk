@@ -5,10 +5,9 @@ The SDK pairs ``commandRequest`` / ``commandResponse`` frames through the same
 await :meth:`NativeCommandClient.run` instead of maintaining a host-side
 ``requestId -> future`` map.
 
-Timeout semantics: :attr:`NativeCommandClient.timeout_seconds` covers only the
-wait for the remote reply, measured from the moment the frame was accepted by
-the send path. Time spent waiting for send capacity is reported by the send path
-itself (for example :class:`~mcbe_ws_sdk.errors.SendQueueFullError`).
+:attr:`NativeCommandClient.timeout_seconds` covers only the wait for the remote
+reply after the command send completes. The send path reports failures during
+sending separately, such as :class:`~mcbe_ws_sdk.errors.SendQueueFullError`.
 """
 
 from __future__ import annotations

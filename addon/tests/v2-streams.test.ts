@@ -57,6 +57,35 @@ async function settle() {
 }
 
 describe("v2 real streams", () => {
+  it("rejects a second pending read without losing the first item or normal end", async () => {
+    const { endpoint, receive, messages } = harness();
+    const stream = await endpoint.stream("remote", {});
+    const first = stream.next();
+    await expect(stream.next()).rejects.toMatchObject({ code: "CONCURRENT_READ" });
+    await receive({ kind: "stream_item", id: stream.id, seq: 0, item: "first" });
+    expect(await first).toEqual({ done: false, value: "first" });
+    const end = stream.next();
+    await receive({ kind: "stream_end", id: stream.id, seq: 1 });
+    expect(await end).toEqual({ done: true, value: undefined });
+    expect(messages.map((message) => message.kind)).toEqual(["stream_open"]);
+    expect(endpoint.streamStats.active).toBe(0);
+  }, 500);
+
+  it.each(["cancel", "close"] as const)(
+    "settles the original pending read on %s",
+    async (action) => {
+      const { endpoint } = harness();
+      const stream = await endpoint.stream("remote", {});
+      const first = expect(stream.next()).rejects.toMatchObject({ code: "CANCELLED" });
+      await expect(stream.next()).rejects.toMatchObject({ code: "CONCURRENT_READ" });
+      if (action === "close") endpoint.close();
+      else stream.cancel();
+      await first;
+      expect(endpoint.streamStats.active).toBe(0);
+    },
+    500
+  );
+
   it("delivers first item before the producer can finish, with independent request and streams", async () => {
     const { endpoint, receive, messages } = harness();
     const release = deferred();

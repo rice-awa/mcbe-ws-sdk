@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConfigureAddon } from "../scripts/bootstrap";
 import { MANIFEST } from "../scripts/bridge/v2/assets";
 import { fragment, ReassemblyPool } from "../scripts/bridge/v2/transport";
 
@@ -11,14 +12,19 @@ type RouterHarness = {
 type MainHarness = Awaited<ReturnType<typeof loadMainHarness>>;
 let harness: MainHarness;
 
-async function loadMainHarness() {
+async function loadMainHarness(configure?: ConfigureAddon) {
   vi.resetModules();
   const minecraft = await import("@minecraft/server");
   const gametest = await import("@minecraft/server-gametest");
   minecraft.resetMinecraftMocks();
   const router = (await import("../scripts/bridge/router")) as unknown as RouterHarness;
   router._testingReset();
-  await import("../scripts/main");
+  if (configure) {
+    const { startAddon } = await import("../scripts/bootstrap");
+    startAddon(configure);
+  } else {
+    await import("../scripts/main");
+  }
   const runCommand = vi.fn(() => ({ successCount: 1 }));
   const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   minecraft.world.getAllPlayers.mockReturnValue([
@@ -69,10 +75,6 @@ function sendV2(epoch: string, message: Record<string, unknown>, tid: string): v
   }
 }
 
-beforeEach(async () => {
-  harness = await loadMainHarness();
-});
-
 afterEach(async () => {
   await harness.router._testingFlush();
   harness.router._testingReset();
@@ -81,6 +83,10 @@ afterEach(async () => {
 });
 
 describe("addon entry", () => {
+  beforeEach(async () => {
+    harness = await loadMainHarness();
+  });
+
   it("holds an early hello, then negotiates and answers a capability request", async () => {
     controlFrame(MANIFEST.negotiation.event, "MCBEWS2H|first");
     expect(harness.router._testingGetPendingHello()).toBe("first");
@@ -135,4 +141,38 @@ describe("addon entry", () => {
     expect(harness.runCommand).not.toHaveBeenCalled();
     expect(harness.router._testingGetPendingHello()).toBe("retry");
   });
+});
+
+it("keeps the hello queued until asynchronous capability registration finishes", async () => {
+  let allowRegistration!: () => void;
+  const registrationGate = new Promise<void>((resolve) => {
+    allowRegistration = resolve;
+  });
+  harness = await loadMainHarness(async (register) => {
+    await registrationGate;
+    register("async_probe", () => ({ registered: true }));
+  });
+
+  controlFrame(MANIFEST.negotiation.event, "MCBEWS2H|async");
+  harness.minecraft.world.afterEvents.worldLoad.emit({});
+  expect(harness.router._testingGetPendingHello()).toBe("async");
+  expect(harness.runCommand).not.toHaveBeenCalled();
+
+  allowRegistration();
+  await harness.router._testingFlush();
+  expect(emittedFrames(harness.runCommand)[0]).toMatch(/^MCBEWS2N\|async\|/);
+  const epoch = await negotiate("async");
+  sendV2(
+    epoch,
+    { v: "MCBEWS/2", kind: "request", id: `p.${epoch}.1`, method: "async_probe", params: {} },
+    `p.${epoch}.1`
+  );
+  await harness.router._testingFlush();
+
+  const pool = new ReassemblyPool();
+  const response = emittedFrames(harness.runCommand)
+    .filter((frame) => frame.startsWith("MCBEWS2|"))
+    .map((frame) => pool.receive("c", "s", frame, "up"))
+    .find((message) => message !== null);
+  expect(response?.result).toEqual({ registered: true });
 });

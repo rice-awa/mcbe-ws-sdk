@@ -1,5 +1,6 @@
 import { world, system } from "@minecraft/server";
-import { registerBridgeRouter } from "./bridge/router";
+import { activateBridge, registerBridgeRouter, registerCapability } from "./bridge/router";
+import { initializeToolPlayer, sendV2Frame } from "./bridge/toolPlayer";
 
 const DEBUG = true;
 
@@ -73,5 +74,18 @@ export function initializeAfterWorldLoad(onReady?: () => void | Promise<void>): 
   system.run(() => {
     log("system.run 兜底: 尝试立即初始化...");
     void init("system.run");
+  });
+}
+
+/** Register your capabilities alongside the two read-only snapshots. */
+export type ConfigureAddon = (register: typeof registerCapability) => void | Promise<void>;
+
+/** Start the bridge from your pack's entry script and register handlers before admitting peers. */
+export function startAddon(configure?: ConfigureAddon): void {
+  initializeEarly();
+  initializeAfterWorldLoad(async () => {
+    initializeToolPlayer();
+    if (configure) await configure(registerCapability);
+    await activateBridge(sendV2Frame);
   });
 }

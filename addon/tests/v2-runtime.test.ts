@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { utf8ByteLength } from "../scripts/bridge/chunking";
-import { CapabilityRegistry } from "../scripts/bridge/capabilityRegistry";
-import { Message } from "../scripts/bridge/v2/codec";
+import { CapabilityRegistry, V2RequestCancellation } from "../scripts/bridge/capabilityRegistry";
+import { RemoteCallError, RequestClosedError, RequestTimeoutError } from "../scripts/bridge/router";
+import { Message, V2ProtocolError } from "../scripts/bridge/v2/codec";
 import { V2Endpoint } from "../scripts/bridge/v2/runtime";
 import { fragment, ReassemblyPool } from "../scripts/bridge/v2/transport";
 
@@ -161,10 +162,79 @@ describe("v2 error fidelity", () => {
       v: "MCBEWS/2",
       kind: "response",
       id: outgoing!.id,
-      error: { code: "TIMEOUT", message: "remote busy" },
+      error: { code: "TIMEOUT", message: "remote busy", data: { fields: ["target", null, 2] } },
     };
     for (const frame of fragment(reply, "p.reverse.1", "down")) await endpoint.receive(frame, "Entity");
+    await expect(pending).rejects.toBeInstanceOf(RemoteCallError);
     await expect(pending).rejects.toThrow("TIMEOUT: remote busy");
+    await expect(pending.catch(String)).resolves.toBe("Error: TIMEOUT: remote busy");
+    await expect(pending).rejects.toMatchObject({
+      code: "TIMEOUT",
+      remoteMessage: "remote busy",
+      requestId: outgoing!.id,
+      data: { fields: ["target", null, 2] },
+    });
+    endpoint.close();
+  });
+
+  it("distinguishes local timeout, cancellation and endpoint close", async () => {
+    const timers = new Set<() => void>();
+    const sent: Message[] = [];
+    const pool = new ReassemblyPool();
+    const endpoint = new V2Endpoint({
+      epoch: "local",
+      registry: new CapabilityRegistry(),
+      send: async (frame) => {
+        const message = pool.receive("c", "s", frame, "up");
+        if (message) sent.push(message);
+      },
+      timeout: (callback) => {
+        timers.add(callback);
+        return () => timers.delete(callback);
+      },
+    });
+    const timedOut = endpoint.request("remote", {});
+    [...timers][0]();
+    await expect(timedOut).rejects.toBeInstanceOf(RequestTimeoutError);
+    await expect(timedOut).rejects.toMatchObject({ requestId: sent[0].id, message: "request timed out" });
+
+    const cancellation = new V2RequestCancellation();
+    const cancelled = endpoint.request("remote", {}, { cancellation });
+    cancellation.cancel();
+    await expect(cancelled).rejects.toBeInstanceOf(RequestClosedError);
+    await expect(cancelled).rejects.toMatchObject({
+      reason: "cancelled",
+      requestId: sent[1].id,
+      message: "request cancelled",
+    });
+    await expect(endpoint.request("remote", {}, { cancellation })).rejects.toMatchObject({ reason: "cancelled" });
+
+    const closed = endpoint.request("remote", {});
+    endpoint.close();
+    await expect(closed).rejects.toBeInstanceOf(RequestClosedError);
+    await expect(closed).rejects.toMatchObject({
+      reason: "closed",
+      requestId: sent[2].id,
+      message: "endpoint closed",
+    });
+    await expect(endpoint.request("remote", {})).rejects.toMatchObject({ reason: "closed" });
+    expect(timers.size).toBe(0);
+  });
+
+  it("preserves local codec and send failures without reporting a remote error", async () => {
+    const transportError = new Error("transport failed");
+    const send = vi.fn(async () => {
+      throw transportError;
+    });
+    const endpoint = new V2Endpoint({
+      epoch: "send",
+      registry: new CapabilityRegistry(),
+      send,
+      timeout: () => () => {},
+    });
+    await expect(endpoint.request("invalid name", {})).rejects.toBeInstanceOf(V2ProtocolError);
+    expect(send).not.toHaveBeenCalled();
+    await expect(endpoint.request("remote", {})).rejects.toBe(transportError);
     endpoint.close();
   });
 });

@@ -22,7 +22,7 @@ class ReassemblyLimitError(ProtocolError):
 
 
 class CapabilityError(McbeWsSdkError):
-    """Base class for capability registry errors."""
+    """Base class for errors specific to capabilities."""
 
 
 class CapabilityAlreadyRegisteredError(CapabilityError, ValueError):
@@ -31,6 +31,14 @@ class CapabilityAlreadyRegisteredError(CapabilityError, ValueError):
     def __init__(self, name: str) -> None:
         super().__init__(f"capability already registered: {name!r} (pass replace=True to override)")
         self.name = name
+
+
+class InvalidCapabilityResultError(CapabilityError):
+    """Raised locally when a typed capability call receives an unexpected result."""
+
+    def __init__(self, method: str) -> None:
+        super().__init__(f"{method} returned an unexpected result")
+        self.method = method
 
 
 class ServerLifecycleError(McbeWsSdkError, RuntimeError):
@@ -42,11 +50,12 @@ class RequestError(McbeWsSdkError):
 
 
 class RequestTimeoutError(RequestError, TimeoutError):
-    """Raised when a request does not receive a reply within its timeout.
+    """Raised when a tracked request exceeds its deadline.
 
-    The timeout covers only the wait for the remote reply, measured from the
-    moment the outbound frame was accepted by the send path. Time spent queued
-    for send capacity is reported separately by :class:`SendQueueFullError`.
+    For native Bedrock commands, the reply timeout starts after the command
+    send completes. For MCBEWS/2 requests, one deadline covers send admission,
+    fragment transmission, and the reply. A timeout does not reveal whether
+    the remote side executed the request.
     """
 
     def __init__(self, request_id: str, timeout: float | None = None) -> None:
@@ -105,7 +114,12 @@ class SendClosedError(SendError, RuntimeError):
 
 
 class RemoteCallError(McbeWsSdkError):
-    """Raised when the remote side reports failure for a tracked request."""
+    """Raised when the remote side reports failure for a tracked request.
+
+    For MCBEWS/2 replies, ``data`` contains the peer's optional JSON error
+    details. It is ``None`` for native Bedrock failures or when the peer sends
+    no details.
+    """
 
     def __init__(
         self,
@@ -113,9 +127,11 @@ class RemoteCallError(McbeWsSdkError):
         *,
         code: object | None = None,
         message: str = "remote call failed",
+        data: object | None = None,
     ) -> None:
         code_text = code if isinstance(code, str) and code else "ERROR"
         super().__init__(f"Remote call failed ({request_id}): [{code_text}] {message}")
         self.request_id = request_id
         self.code = code
         self.message = message
+        self.data = data

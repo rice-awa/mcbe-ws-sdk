@@ -44,10 +44,11 @@ class QueueWebSocket:
     ``MCBEWS2H`` hello and ``MCBEWS2C`` confirmation with a valid challenge.
     """
 
-    def __init__(self, *, auto_negotiate: bool = True) -> None:
+    def __init__(self, *, auto_negotiate: bool = True, features: str = _DEFAULT_FEATURES) -> None:
         self.sent: list[str] = []
         self.on_send: Callable[[str], Awaitable[None]] | None = None
         self.auto_negotiate = auto_negotiate
+        self.features = features
         self.close_code: int | None = None
         self.close_reason: str = ""
         self._incoming: asyncio.Queue[str | None] = asyncio.Queue()
@@ -73,7 +74,7 @@ class QueueWebSocket:
             await self.push(
                 _player_frame(
                     "MCBEWS_BRIDGE",
-                    f"MCBEWS2N|{attempt}|{epoch}|2|{_DEFAULT_FEATURES}",
+                    f"MCBEWS2N|{attempt}|{epoch}|2|{self.features}",
                 )
             )
         elif parts[0] == "MCBEWS2C":

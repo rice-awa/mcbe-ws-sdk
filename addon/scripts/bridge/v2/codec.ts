@@ -18,6 +18,14 @@ export function matches(pattern: string, value: unknown): value is string {
   const match = new RegExp("^(?:" + pattern + ")$").exec(value);
   return match !== null && match[0].length === value.length;
 }
+
+/** Reject a name that could never be called over MCBEWS/2. */
+export function requireMethodName(name: string): void {
+  if (!matches(MANIFEST.method_pattern, name)) {
+    throw new TypeError(`invalid MCBEWS/2 method name ${JSON.stringify(name)}: expected ${MANIFEST.method_pattern}`);
+  }
+}
+
 function tree(value: unknown, depth = 0, maxDepth = MANIFEST.limits.depth): unknown {
   if (depth > maxDepth) fail("LIMIT_EXCEEDED");
   if (value === null || typeof value === "boolean") return value;

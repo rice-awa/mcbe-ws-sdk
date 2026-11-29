@@ -52,49 +52,23 @@ Minecraft world (companion addon) ←── /wsserver ──→ Python app (Mcbe
   and inventory snapshots, echo, streams and world commands. Run the demo first,
   then swap in your own handlers.
 
-## Run your first example
+## Run your first player snapshot
 
-You need Python 3.11+, Node.js 22 and a Bedrock world with `/wsserver` available.
-Both examples need the companion addon for protocol negotiation.
+Download `mcbe-ws-sdk-integration` from a successful
+[Actions run](https://github.com/rice-awa/mcbe-ws-sdk/actions). Install the wheel
+with Python 3.11+; Node.js is not needed. If MCBE-WS-SDK is already installed,
+follow the [pack replacement steps](docs/migration.md#replace-addon). For a
+first install, import `mc-ws-sdk-base.mcaddon` (or the full
+`mc-ws-sdk.mcaddon`), enable **Experiments → Beta APIs** and activate the pack
+in the target world.
 
-From the repository root, install the SDK and build the addon:
+Start `python server.py`, then run `/wsserver 127.0.0.1:8080` in Minecraft on
+the same machine. When the Python terminal prints `READY_V2`, say `!player`
+in chat. Your snapshot appears in the terminal. Press `Ctrl+C` to stop the
+server.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev,docs]"
-npm ci --prefix addon
-npm --prefix addon run mcaddon:production
-```
-
-Import `addon/dist/packages/mc-ws-sdk.mcaddon` into Minecraft. Enable
-**Experiments → Beta APIs** in the target world and activate the behavior pack.
-Without Beta APIs the scripts never load, and protocol negotiation times out.
-The addon targets Minecraft engine 1.26.30; the full requirements are in the
-[addon README](addon/README.md#requirements).
-
-Start the server:
-
-```bash
-python examples/addon-server/server.py --host 0.0.0.0 --port 8080
-```
-
-Connect from Minecraft and query your inventory:
-
-```text
-/wsserver <python-host-ip>:8080
-!inv
-```
-
-Use `127.0.0.1` when Python and the game run on the same machine, and the
-LAN IP of the Python machine when connecting from another device. Then try:
-
-- `!help` to list the commands.
-- `!echo hello` to get an echo back.
-- `!stream 5` to receive five items followed by completion.
-
-The example reacts only to messages that start with ASCII `!`, so ordinary chat
-stays silent. Press `Ctrl+C` to stop the server.
+[Full quickstart, LAN setup and source builds](docs/getting-started.md) ·
+[Try more commands and streams](examples/addon-server/README.md)
 
 ## Integrate with your application
 

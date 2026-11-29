@@ -17,6 +17,10 @@ and [protocol](protocol-v2.md).
 
 See [native events](native-events.md) for observer, interceptor and subscription contracts.
 
+## Player snapshot
+
+::: mcbe_ws_sdk.snapshots
+
 ## Gateway
 
 ::: mcbe_ws_sdk.gateway

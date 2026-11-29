@@ -47,6 +47,23 @@ jobs:
           tests/unit/test_v2_review_regressions.py
           tests/unit/test_v2_runtime.py tests/unit/test_v2_negotiation.py
           tests/unit/test_v2_streams.py tests/unit/test_example_behavior.py
+      - name: Check out the v0.3.0rc1 compatibility baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 503eb6a1f3acb5fadb42a75ee634478700dba070
+          path: .v2-compat-baseline
+          persist-credentials: false
+      - name: Verify both mixed MCBEWS/2 peers
+        env:
+          MCBE_V2_BASELINE: ${{ github.workspace }}/.v2-compat-baseline
+        run: |
+          tests=(
+            tests/unit/test_v2_runtime.py::test_node_addon_router_and_server_exchange_nested_calls_and_notifications
+            tests/unit/test_v2_streams.py::test_real_node_and_python_stream_both_directions_before_producers_finish
+          )
+          MCBE_V2_BASELINE_PEER=typescript python -m pytest -p no:cacheprovider -q "${tests[@]}"
+          MCBE_V2_BASELINE_PEER=python PYTHONPATH="$MCBE_V2_BASELINE/src" \
+            python -m pytest -o pythonpath= -p no:cacheprovider -q "${tests[@]}"
   websockets:
     runs-on: ubuntu-latest
     strategy:
@@ -70,10 +87,20 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run build:production
-      - run: npm run build:base
-      - run: npm run mcaddon
-      - run: npm run mcaddon:base
+      - name: Build and retain both production addon variants
+        run: |
+          addons="$RUNNER_TEMP/mcbe-ws-sdk-addons"
+          mkdir "$addons"
+          npm run mcaddon:production
+          # The base build replaces the shared dist directory.
+          cp dist/packages/mc-ws-sdk.mcaddon "$addons/"
+          npm run mcaddon:base
+          cp dist/packages/mc-ws-sdk-base.mcaddon "$addons/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addon-dist
+          path: ${{ runner.temp }}/mcbe-ws-sdk-addons/*.mcaddon
+          if-no-files-found: error
   docs:
     runs-on: ubuntu-latest
     steps:
@@ -101,24 +128,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: python-dist, path: dist/*, if-no-files-found: error}
   contract:
-    needs: [dist]
+    needs: [dist, addon]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: addon/package-lock.json}
+      - run: npm ci --prefix addon
       - uses: actions/download-artifact@v4
         with: {name: python-dist, path: /tmp/mcbe-ws-sdk-dist}
+      - uses: actions/download-artifact@v4
+        with: {name: addon-dist, path: /tmp/mcbe-ws-sdk-addons}
       - run: python -m pip install --upgrade pip
       - run: python -m pip install "twine>=7"
-      - run: python -m venv /tmp/mcbe-ws-sdk-contract-venv
-      - run: /tmp/mcbe-ws-sdk-contract-venv/bin/pip install /tmp/mcbe-ws-sdk-dist/*.whl
       - run: python -m twine check /tmp/mcbe-ws-sdk-dist/*
       - run: python tools/check_dist.py /tmp/mcbe-ws-sdk-dist
+      - name: Assemble the matching integration download
+        run: >-
+          python tools/bundle_integration.py /tmp/mcbe-ws-sdk-addons /tmp/mcbe-ws-sdk-dist
+          /tmp/mcbe-ws-sdk-integration
       - name: Probe the installed wheel outside the checkout
         env:
           PYTHONPATH: ""
         run: |
+          python -m venv /tmp/mcbe-ws-sdk-contract-venv
+          /tmp/mcbe-ws-sdk-contract-venv/bin/pip install /tmp/mcbe-ws-sdk-integration/*.whl
           mkdir -p /tmp/mcbe-ws-sdk-contract-cwd
           cd /tmp/mcbe-ws-sdk-contract-cwd
           /tmp/mcbe-ws-sdk-contract-venv/bin/python "$GITHUB_WORKSPACE/tools/probe_installed_contract.py"
+          /tmp/mcbe-ws-sdk-contract-venv/bin/python \
+            "$GITHUB_WORKSPACE/tests/smoke/probe_player_snapshot.py" /tmp/mcbe-ws-sdk-integration/server.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcbe-ws-sdk-integration
+          path: /tmp/mcbe-ws-sdk-integration/
+          if-no-files-found: error

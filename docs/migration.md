@@ -1,10 +1,8 @@
 # Upgrade to the current SDK
 
-This guide is for hosts that still use the retired V1 API, including
-intermediate builds that supported both protocols. The current SDK has breaking
-changes: it no longer speaks MCBEWS/1, and it no longer offers a second server
-entry point. Deploy the Python package and the companion addon together as a
-matched pair, because mixed old and new deployments are rejected by design.
+Use this guide to switch a deployment or migrate a host from the retired V1
+API. The current SDK speaks MCBEWS/2 and exposes only `McbeServer`. For
+deployment, prefer a Python wheel and addon from the same build.
 
 Everything marked **removed** below no longer exists in this version. It is
 listed only so that existing hosts can find its replacement.
@@ -17,7 +15,7 @@ listed only so that existing hosts can find its replacement.
 | Dispatch | `legacy` callback order or `reliable` queues | Always the managed queues |
 | Protocol | MCBEWS/1 by default, MCBEWS/2 opt-in | V2 (MCBEWS/2); negotiated before business processing |
 | Negotiation | Business could run before discovery finished | `READY_V2` required before business |
-| Fallback | Old addons continued on known v1 methods | No fallback; old peers are rejected |
+| Fallback | Old addons continued on known v1 methods | No fallback to MCBEWS/1 |
 | Addon routes | `mcbews:bridge_req`, `mcbews:text_resp`, UI/session routes | `mcbews:negotiate_v2`, `mcbews:packet_v2` only |
 | Host business DTOs | SDK-owned UI chat, session, approval, text response | Removed; model these as host V2 methods |
 | Streams | Negotiated `stream/1` on the v2 path | `stream/1` on the only path |
@@ -41,11 +39,17 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 
 | Peer combination | Result | Business side effects |
 | --- | --- | --- |
-| New server + new addon | One MCBEWS/2 negotiation; ready | Allowed after `READY_V2` |
-| New server + old addon | `UNSUPPORTED_PROTOCOL` or `NEGOTIATION_TIMEOUT`, then close | None |
-| New server + no addon | Bounded timeout, then close | None; `!wscmd` does not run |
-| Old server + new addon | Addon logs and rejects old events | None; the addon cannot close a WebSocket it does not own |
-| Any mixed old/new business frame after ready | Rejected | None |
+| Current host + current addon | MCBEWS/2 negotiation | Allowed after `READY_V2` |
+| Current host + MCBEWS/1-only addon | `UNSUPPORTED_PROTOCOL` or `NEGOTIATION_TIMEOUT`, then close | None |
+| Current host + no addon | Bounded timeout, then close | None; `!wscmd` does not run |
+| MCBEWS/1-only host + current addon | Addon logs and rejects V1 events | None; the addon cannot close a WebSocket it does not own |
+| MCBEWS/1 business frame after readiness | Rejected | None |
+
+The cross-language tests pair the current Python SDK with the `v0.3.0rc1`
+addon router and the `v0.3.0rc1` SDK with the current router. Both MCBEWS/2
+combinations reach readiness and exchange requests, notifications and streams;
+unknown methods return `UNSUPPORTED_METHOD`. Use matching builds for
+deployment and verify them in the target game.
 
 Typical rejection reasons: `UNSUPPORTED_PROTOCOL`, `NEGOTIATION_TIMEOUT`,
 `NEGOTIATION_CONFIRMATION_TIMEOUT`, `NEGOTIATION_BUSY`, `INVALID_NEGOTIATION`,
@@ -188,20 +192,11 @@ Model each flow as a V2 method or notification:
 
 The SDK no longer interprets these payloads or exposes typed DTOs for them.
 
-### 5. Rebuild the addon
+### 5. Install the matching addon
 
-Rebuild from the new sources and re-import the pack to update the Minecraft
-side of the protocol:
-
-```bash
-cd addon
-npm ci
-npm run build
-npm run mcaddon
-```
-
-Demo capabilities ship in the default package. Use `npm run build:base` /
-`npm run mcaddon:base` only when you want the lean two-snapshot pack.
+[Download the companion addon or build it from source](getting-started.md)
+for the same revision as your Python wheel. If a pack is already installed,
+[replace it](#replace-addon) before importing the new build.
 
 ## Version numbers
 
@@ -220,41 +215,68 @@ suffix. Keep the Python and addon artifacts of one candidate together. Upgrading
 a Script API dependency does not change the wire protocol and does not decide the
 SDK version.
 
+<a name="replace-addon"></a>
+
+## Replace the installed addon
+
+If MCBE-WS-SDK is not installed, skip to the [first-time setup](getting-started.md#world-setup).
+The baseline `v0.3.0rc1` and current builds share the behavior and resource pack
+UUIDs and pack version (`1.1.0`). This includes the default, base and custom
+builds that use the repository manifests. [Minecraft ignores imports with the same pack UUID and
+an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
+Neither creating a new world nor importing again replaces the installed files.
+
+1. Stop the Python host and leave the affected worlds. Back up those worlds and
+   keep the previous `.mcaddon` file for rollback.
+2. In every world that uses MCBE-WS-SDK, deactivate its behavior and resource
+   packs. If the resource pack is active globally, deactivate it there too.
+3. Use the platform's pack storage management to remove the installed
+   **MCBE-WS-SDK** behavior pack and resource pack. Leave worlds, saves and
+   unrelated packs in place.
+4. Import the selected `.mcaddon`. Open the target world's settings, enable
+   **Experiments → Beta APIs**, and activate the new behavior pack and its
+   companion resource pack. Enter the world again.
+
+## Verify the current build {#verify-addon}
+
+Start the matching Python host and reconnect with `/wsserver`. Confirm
+`READY_V2` and a read-only `!player` snapshot. A snapshot alone cannot identify
+the variant; check one more read-only call:
+
+- **Default:** `demo.ticks` yields items (try `!stream 2` in the addon example).
+- **Base:** `demo.echo` returns `UNSUPPORTED_METHOD` (try `!echo hello`).
+- **Custom greeting example:** [`custom.greet`](extension-authors.md#custom-capability)
+  returns `Hello, Alex!` for `{"name": "Alex"}`. For another extension, check a
+  read-only method unique to that build.
+
 ## Rollback and deployment
 
-1. Save the Python wheel, addon file and host configuration you currently run,
-   plus a world backup, as one rollback set. Keep their version and source
-   information with it.
-2. Install the candidate wheel into a separate environment:
+1. Keep the current wheel, addon archive, host configuration and Python
+   environment available for rollback. Record their versions and source.
+2. From the directory containing the candidate wheel, install it in a separate
+   environment:
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./dist/0.3.0rc1/python/mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.3.0rc1-py3-none-any.whl
    ```
 
    On Windows, use `.venv-next\Scripts\pip` instead. Install your host's own
    dependencies there and migrate its API calls before switching traffic.
-3. Disconnect the old server, activate the matching candidate addon in the
-   target world, enable **Experiments → Beta APIs**, reload the world and start
-   the updated host in the new environment.
-4. Reconnect with `/wsserver`, then check protocol readiness, `!inv`, `!echo`
-   and `!stream 5` using the addon example before accepting traffic.
-5. To roll back, disconnect, stop the new host, deactivate the new pack and
-   reactivate the saved old addon. Reload the world, start the old host in its
-   saved environment and reconnect. Restore the saved world only if world state
-   also needs to be reverted.
+3. [Replace the installed addon](#replace-addon) with the matching candidate.
+   Start the updated host in the new environment and
+   [verify the build](#verify-addon) before accepting traffic.
 
-This release has no v1 fallback. A rollback means redeploying a complete older
-version of **both** the Python package and the addon, then reconnecting.
+**To roll back**, use the [same replacement procedure](#replace-addon) with
+the saved addon archive, even if its pack version is lower. Restore the world
+backup before activating the saved pack only if the world state also needs to
+be reverted. Start the previous host in its saved environment, reconnect and
+verify it against its own protocol and capability set. To restore MCBEWS/1,
+you must redeploy both V1 components; the current SDK has no V1 mode.
 
-- Mixed versions do not negotiate: the new server rejects the old addon and the
-  new addon rejects the old server's business frames.
-- A reconnect creates a new epoch and session. Old requests, streams, approvals
-  and reassembly state are not restored.
-- Already executed world commands are not undone, and side effects are not
-  replayed automatically.
-- If a rollback needs v1 behavior, it must restore the old Python package and
-  old addon assets together; this version cannot be configured into v1 mode.
+Reconnecting creates a new epoch and session. Requests, streams, approvals and
+fragment state do not carry over. Executed world commands are not undone or
+automatically replayed.
 
 ## What did not change
 

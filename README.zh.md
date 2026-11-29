@@ -41,46 +41,21 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
 - **从可运行的示例起步。** 默认附加包已经提供玩家和背包快照、回声、流和世界命令。
   先运行示例，再逐步换成自己的处理器。
 
-## 运行第一个示例
+## 运行第一个玩家快照
 
-需要 Python 3.11+、Node.js 22，以及可使用 `/wsserver` 的基岩版世界。
-两个示例都需要配套附加包完成协议协商。
+从一次成功的 [Actions 运行](https://github.com/rice-awa/mcbe-ws-sdk/actions)下载
+`mcbe-ws-sdk-integration`。使用 Python 3.11+ 安装其中的 wheel，无需安装 Node.js。
+如果已经安装了 MCBE-WS-SDK，请先按[附加包替换步骤](docs/migration.zh.md#replace-addon)操作。
+首次安装时，将 `mc-ws-sdk-base.mcaddon`（或完整的
+`mc-ws-sdk.mcaddon`）导入 Minecraft，在目标世界开启
+**实验 → 测试版 API（Beta APIs）** 并启用附加包。
 
-在仓库根目录安装 SDK 并构建附加包：
+运行 `python server.py`，再在同一台机器的 Minecraft 中执行 `/wsserver 127.0.0.1:8080`。
+Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`，快照会出现在终端。
+按 `Ctrl+C` 停止服务。
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev,docs]"
-npm ci --prefix addon
-npm --prefix addon run mcaddon:production
-```
-
-将 `addon/dist/packages/mc-ws-sdk.mcaddon` 导入 Minecraft，在目标世界开启
-**实验 → 测试版 API（Beta APIs）**，并启用行为包。未开启时脚本不会加载，协议协商也会超时。
-附加包面向 Minecraft 引擎 1.26.30，完整要求见[附加包说明](addon/README.zh.md#环境要求)。
-
-启动服务：
-
-```bash
-python examples/addon-server/server.py --host 0.0.0.0 --port 8080
-```
-
-在游戏中连接并查询背包：
-
-```text
-/wsserver <Python宿主IP>:8080
-!inv
-```
-
-Python 与游戏在同一台机器上时使用 `127.0.0.1`，从其他设备连接则使用运行 Python 的机器的局域网 IP。
-连接后可以试试：
-
-- `!help` 查看命令列表。
-- `!echo hello` 收到一条回声。
-- `!stream 5` 依次接收五项数据后结束。
-
-示例只响应以 ASCII `!` 开头的消息，普通聊天不会有任何反应。按 `Ctrl+C` 停止服务。
+[完整快速开始、局域网设置和源码构建](docs/getting-started.zh.md) ·
+[体验更多命令和请求流](examples/addon-server/README.zh.md)
 
 ## 集成到自己的应用
 

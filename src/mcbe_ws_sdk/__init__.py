@@ -36,6 +36,7 @@ from mcbe_ws_sdk.errors import (
     CapabilityError,
     ConfigurationError,
     FrameTooLargeError,
+    InvalidCapabilityResultError,
     McbeWsSdkError,
     ProtocolError,
     RemoteCallError,
@@ -104,6 +105,12 @@ from mcbe_ws_sdk.protocol import (
 )
 from mcbe_ws_sdk.requests import CATEGORY_COMMAND, PendingRequest, RequestTable
 from mcbe_ws_sdk.server import McbeServer
+from mcbe_ws_sdk.snapshots import (
+    PlayerSnapshot,
+    PlayerSnapshotResult,
+    SnapshotLocation,
+    get_player_snapshot,
+)
 from mcbe_ws_sdk.tracing import TraceContext, current_trace, trace_scope
 
 try:
@@ -120,6 +127,7 @@ __all__ = (
     "NegotiatedConnection",
     "NegotiationError",
     "IncomingStream",
+    "InvalidCapabilityResultError",
     "StreamError",
     "StreamRegistry",
     "StreamRegistration",
@@ -168,6 +176,8 @@ __all__ = (
     "OutboundText",
     "PendingRequest",
     "PlayerMessageEvent",
+    "PlayerSnapshot",
+    "PlayerSnapshotResult",
     "ProtocolError",
     "RemoteCallError",
     "RequestClosedError",
@@ -185,6 +195,7 @@ __all__ = (
     "SendQueueFullError",
     "SendSchedulerSettings",
     "ServerLifecycleError",
+    "SnapshotLocation",
     "SubscriptionToken",
     "SystemNotification",
     "TraceContext",
@@ -193,6 +204,7 @@ __all__ = (
     "configure_logging",
     "current_trace",
     "enqueue_response",
+    "get_player_snapshot",
     "is_external_echo",
     "trace_scope",
 )

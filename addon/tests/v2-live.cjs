@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const path = require("node:path");
 const readline = require("node:readline");
 const Module = require("node:module");
 const ts = require("typescript");
@@ -11,25 +12,25 @@ require.extensions[".ts"] = (mod, file) => {
     file
   );
 };
+const minecraft = {
+  system: {
+    afterEvents: { scriptEventReceive: { subscribe() {} } },
+    runTimeout: (callback, ticks) => setTimeout(callback, ticks * 50),
+    runInterval: (callback, ticks) => setInterval(callback, ticks * 50),
+    clearRun: (handle) => clearTimeout(handle),
+  },
+  world: {},
+  EntityComponentTypes: {},
+};
 const originalLoad = Module._load;
 Module._load = function (name, ...args) {
-  if (name === "@minecraft/server") {
-    return {
-      system: {
-        afterEvents: { scriptEventReceive: { subscribe() {} } },
-        runTimeout: (callback, ticks) => setTimeout(callback, ticks * 50),
-        runInterval: (callback, ticks) => setInterval(callback, ticks * 50),
-        clearRun: (handle) => clearTimeout(handle),
-      },
-      world: {},
-      EntityComponentTypes: {},
-    };
-  }
+  if (name === "@minecraft/server") return minecraft;
   return originalLoad.call(this, name, ...args);
 };
 console.log = (...args) => console.error(...args);
 console.warn = (...args) => console.error(...args);
-const router = require("../scripts/bridge/router.ts");
+const scripts = path.resolve(process.env.MCBE_V2_LIVE_ADDON_SCRIPTS ?? path.join(__dirname, "../scripts"));
+const router = require(path.join(scripts, "bridge/router.ts"));
 const emit = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 
 router.registerCapability("ts.echo", async (_name, payload, context) => ({
@@ -95,8 +96,16 @@ async function main() {
         .then((message) => emit({ type: "result", key: item.key, message }))
         .catch((error) => emit({ type: "error", key: item.key, message: error.message }));
     } else if (item.op === "notify") {
-      void endpointFor(item)
-        .notify(item.method, item.params, item.options)
+      const endpoint = endpointFor(item);
+      const before = endpoint.pending.size;
+      const sent = endpoint.notify(item.method, item.params, item.options);
+      const inFlight = endpoint.pending.size;
+      void sent
+        .then(() => {
+          if (item.key !== undefined) {
+            emit({ type: "notify-sent", key: item.key, waiters: [before, inFlight, endpoint.pending.size] });
+          }
+        })
         .catch((error) => emit({ type: "fatal", error: error.message }));
     } else if (item.op === "stream") {
       void (async () => {
@@ -129,4 +138,4 @@ void main().catch((error) => {
 
 // Cross-language smoke runners reuse this exact router instance instead of
 // re-resolving the module through a loader hook.
-module.exports = { router, getReadyEpoch: () => readyEpoch };
+module.exports = { router, minecraft, getReadyEpoch: () => readyEpoch };

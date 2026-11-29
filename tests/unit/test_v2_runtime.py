@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
 
+from mcbe_ws_sdk.capability import CapabilityRegistry
 from mcbe_ws_sdk.config import GatewaySettings
 from mcbe_ws_sdk.errors import (
     RemoteCallError,
@@ -16,12 +18,136 @@ from mcbe_ws_sdk.errors import (
     SendClosedError,
 )
 from mcbe_ws_sdk.gateway.connection import ConnectionState
-from mcbe_ws_sdk.profiles.mcbews_v2.runtime import V2Bridge
+from mcbe_ws_sdk.profiles.mcbews_v2.runtime import NegotiationError, V2Bridge
+from mcbe_ws_sdk.profiles.mcbews_v2.streams import StreamRegistry
 from mcbe_ws_sdk.profiles.mcbews_v2.transport import COMMAND_PREFIX, ReassemblyPool, fragment
+from mcbe_ws_sdk.protocol.minecraft import PlayerMessageEvent
 from mcbe_ws_sdk.server import McbeServer
+from mcbe_ws_sdk.tracing import current_trace
 
 from .test_reliable_facade import QueueWebSocket, RecordingHook, _player_frame, _stop
-from .test_v2_codec import ROOT, typescript
+from .v2_live_runner import baseline_peer, start_live_router
+
+
+@pytest.mark.parametrize("metadata_selected", [False, True])
+@pytest.mark.asyncio
+async def test_managed_player_calls_inherit_trace_only_when_selected(
+    metadata_selected: bool,
+) -> None:
+    features = "notifications/1,stream/1" + (",metadata/1" if metadata_selected else "")
+    bridge = V2Bridge()
+    hook = RecordingHook()
+    websocket = QueueWebSocket(features=features)
+    server = McbeServer(v2=bridge, hook=hook)
+    completion: asyncio.Future[tuple[str | None, list[str]]] = (
+        asyncio.get_running_loop().create_future()
+    )
+    downlink = ReassemblyPool()
+    carrier_frames = 0
+    received: list[dict[str, Any]] = []
+
+    async def send(payload: str) -> None:
+        nonlocal carrier_frames
+        command = json.loads(payload).get("body", {}).get("commandLine", "")
+        if not command.startswith(COMMAND_PREFIX):
+            return
+        carrier_frames += 1
+        message = downlink.receive("conn", "server", command[len(COMMAND_PREFIX) :], "down")
+        if message is None:
+            return
+        received.append(message)
+        epoch = message["id"].split(".")[1] if "id" in message else ""
+        if message["kind"] == "request":
+            reply = {"kind": "response", "result": message["params"]}
+        elif message["kind"] == "stream_open":
+            reply = {"kind": "stream_end", "seq": 0}
+        else:
+            return
+        for frame in fragment(
+            {"v": "MCBEWS/2", "id": message["id"], **reply}, f"a.{epoch}.{len(received)}", "up"
+        ):
+            await websocket.push(_player_frame("MCBEWS_BRIDGE", frame))
+
+    async def on_player(state: ConnectionState, _event: PlayerMessageEvent) -> None:
+        try:
+            trace_id = current_trace().trace_id
+            if not metadata_selected:
+                for call in (bridge.request, bridge.notify, bridge.stream):
+                    for options in (
+                        {"metadata": {}},
+                        {"trace_id": "explicit_trace"},
+                        {"require": {"metadata/1"}},
+                    ):
+                        with pytest.raises(NegotiationError, match="metadata/1") as failure:
+                            await call(state.id, "echo", {}, **options)
+                        assert failure.value.reason == "UNSUPPORTED_PROTOCOL"
+                assert carrier_frames == 0
+            assert (await bridge.request(state.id, "echo", {"value": 42}))["result"] == {
+                "value": 42
+            }
+            await bridge.notify(state.id, "notice", {})
+            stream = await bridge.stream(state.id, "items", {})
+            assert [item async for item in stream] == []
+        except (Exception, pytest.fail.Exception) as exc:
+            completion.set_exception(exc)
+        else:
+            completion.set_result((trace_id, [message["kind"] for message in received]))
+
+    hook.on_player = on_player
+    websocket.on_send = send
+    task = asyncio.create_task(server._on_connection(websocket))
+    try:
+        await asyncio.wait_for(hook.connected.wait(), 2)
+        await websocket.push(_player_frame("Alice", "!probe"))
+        trace_id, kinds = await asyncio.wait_for(completion, 2)
+        assert trace_id
+        assert kinds == ["request", "notification", "stream_open"]
+        expected_meta = {"sdk.trace_id": trace_id} if metadata_selected else {}
+        assert all(message["meta"] == expected_meta for message in received)
+        assert "id" not in received[1]
+    finally:
+        await _stop(websocket, task)
+
+
+@pytest.mark.parametrize("invalid", ["hello world", "1starts", "玩家", "echo\n", "x" * 65])
+def test_v2_registration_rejects_invalid_names_without_changing_generic_registries(
+    invalid: str,
+) -> None:
+    bridge = V2Bridge()
+
+    def ordinary(*_args: Any) -> dict[str, bool]:
+        return {"ok": True}
+
+    async def stream(*_args: Any) -> AsyncIterator[str]:
+        yield "item"
+
+    with pytest.raises(ValueError, match="MCBEWS/2 method name") as capability_failure:
+        bridge.registry.register(invalid, ordinary, replace=True)
+    assert repr(invalid) in str(capability_failure.value)
+    assert invalid not in bridge.registry
+    with pytest.raises(ValueError, match="MCBEWS/2 method name") as stream_failure:
+        bridge.streams.register(invalid, stream)
+    assert repr(invalid) in str(stream_failure.value)
+    assert bridge.streams.get(invalid) is None
+
+    generic = CapabilityRegistry()
+    assert generic.register(invalid, ordinary).name == invalid
+    assert StreamRegistry().register(invalid, stream).name == invalid
+
+    valid = "A0._:-" + "x" * 58
+    original = bridge.registry.register(valid, ordinary)
+    assert valid in bridge.registry
+    replacement = bridge.registry.register(valid, ordinary, replace=True)
+    assert not bridge.registry.unregister(original)
+    assert bridge.registry.unregister(replacement)
+    assert valid not in bridge.registry
+
+    producer = bridge.streams.register(valid, stream)
+    assert bridge.streams.get(valid) is stream
+    assert bridge.streams.unregister(producer)
+    replacement_producer = bridge.streams.register(valid, stream)
+    assert not bridge.streams.unregister(producer)
+    assert bridge.streams.unregister(replacement_producer)
 
 
 @pytest.mark.asyncio
@@ -62,10 +188,17 @@ async def test_server_pairs_v2_reply_and_dispatches_reverse_request() -> None:
                 "v": "MCBEWS/2",
                 "kind": "response",
                 "id": message["id"],
-                "result": message["params"],
                 "meta": message["meta"],
             }
-            for frame in fragment(response, f"a.{epoch}.1", "up"):
+            if message["method"] == "error":
+                response["error"] = {
+                    "code": "INVALID_PARAMS",
+                    "message": "unexpected target",
+                    "data": {"fields": ["target", None, 2]},
+                }
+            else:
+                response["result"] = message["params"]
+            for frame in fragment(response, f"a.{epoch}.{len(received) + 10}", "up"):
                 await websocket.push(_player_frame("MCBEWS_BRIDGE", frame))
         else:
             done.set()
@@ -77,6 +210,12 @@ async def test_server_pairs_v2_reply_and_dispatches_reverse_request() -> None:
         )
         assert response["result"] == {"value": "hello"}
         assert response["meta"] == {**metadata, "sdk.trace_id": "trace_1"}
+        with pytest.raises(RemoteCallError, match="INVALID_PARAMS.*unexpected target") as failure:
+            await endpoint.request("error", {})
+        assert failure.value.request_id == received[-1]["id"]
+        assert failure.value.code == "INVALID_PARAMS"
+        assert failure.value.message == "unexpected target"
+        assert failure.value.data == {"fields": ["target", None, 2]}
         request = {
             "v": "MCBEWS/2",
             "kind": "request",
@@ -96,17 +235,8 @@ async def test_server_pairs_v2_reply_and_dispatches_reverse_request() -> None:
 
 @pytest.mark.asyncio
 async def test_node_addon_router_and_server_exchange_nested_calls_and_notifications() -> None:
-    typescript([])
-    process = await asyncio.create_subprocess_exec(
-        "node",
-        "addon/tests/v2-live.cjs",
-        cwd=ROOT,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    process = await start_live_router()
     assert process.stdin is not None and process.stdout is not None
-    assert json.loads(await asyncio.wait_for(process.stdout.readline(), 5))["type"] == "ready"
     bridge = V2Bridge(timeout_seconds=2)
     hook = RecordingHook()
     server = McbeServer(v2=bridge, hook=hook, settings=GatewaySettings())
@@ -160,6 +290,7 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
     assert hook.state is not None
     endpoint = bridge.connection(hook.state.id)
     assert endpoint is not None
+    assert (await bridge.ready(hook.state.id)).endpoint is endpoint
     meta = {"custom": {"nested": ["玩家", None, True]}}
     try:
         await write(
@@ -190,9 +321,18 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
         assert failure.value.code == "HANDLER_FAILED"
         assert hook.state.requests is not None
         pending_before = hook.state.requests.pending_count
-        await bridge.notify(
-            hook.state.id, "ts.notice", {"hello": "world"}, metadata=meta, trace_id="notice_trace"
-        )
+        if baseline_peer():
+            await endpoint.notify(
+                "ts.notice", {"hello": "world"}, metadata=meta, trace_id="notice_trace"
+            )
+        else:
+            await bridge.notify(
+                hook.state.id,
+                "ts.notice",
+                {"hello": "world"},
+                metadata=meta,
+                trace_id="notice_trace",
+            )
         assert hook.state.requests.pending_count == pending_before
         notice_event = await asyncio.wait_for(events.get(), 5)
         assert notice_event == {
@@ -203,15 +343,27 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
         await write(
             {
                 "op": "notify",
+                "key": "notice",
                 "method": "py.notice",
                 "params": {"from": "addon"},
                 "options": {"metadata": meta},
             }
         )
         assert await asyncio.wait_for(notices.get(), 5) == ({"from": "addon"}, meta)
+        assert await asyncio.wait_for(events.get(), 5) == {
+            "type": "notify-sent",
+            "key": "notice",
+            "waiters": [0, 0, 0],
+        }
         with pytest.raises(RemoteCallError) as missing:
             await endpoint.request("ts.missing", {})
         assert missing.value.code == "UNSUPPORTED_METHOD"
+        if baseline_peer() != "python":
+            assert missing.value.data is None
+        await write({"op": "request", "key": "missing", "method": "py.missing", "params": {}})
+        event = await asyncio.wait_for(events.get(), 5)
+        assert event["type"] == "error" and event["key"] == "missing"
+        assert "UNSUPPORTED_METHOD" in event["message"]
     finally:
         await _stop(websocket, task)
         await write({"op": "close"})

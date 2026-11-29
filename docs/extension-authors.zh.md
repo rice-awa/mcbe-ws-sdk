@@ -38,26 +38,49 @@ registration = bridge.registry.register("demo.echo", echo, validate=validate)
 如果调用的方法所在的顺序组正在执行，这次调用会被拒绝，以免处理器等待自己排在队列中的任务。
 元数据里的身份不可信，详见本页末尾的“信任边界”。
 
-## 注册附加包能力
+## 给附加包添加自定义能力 {#custom-capability}
 
-在自己的附加包组装代码中使用路由器接口：
+从仓库源码开始。如果只需要两项内置快照和自定义能力，可以把
+`addon/scripts/main.ts` 改成：
 
 ```typescript
-import { registerCapability } from "./bridge/router";
+import { startAddon } from "./bootstrap";
+import { registerCustomGreeting } from "./examples/customGreeting";
 
-const registration = registerCapability("custom.echo", (_method, payload, context) => ({
-  text: payload.text,
-  metadata: context.metadata,
-}));
-// unregisterCapability(registration)
+startAddon(registerCustomGreeting);
 ```
 
-处理器接收 `(method, payload, context)`，返回对象或 Promise。
-上下文包含 `caller`、`requestVersion`、`metadata`、`client` 与 `cancellation`。
-可选的校验器返回一条消息，就表示拒绝这份输入。
+[`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
+使用 `startAddon` 传入的注册函数。启动入口负责等待世界就绪、启动载体。
+如果配置回调返回 Promise，启动入口会等它完成，再允许对端协商。
+要添加自己的方法，只需要改示例中的方法名、处理器和校验器。
+校验器返回一条消息表示拒绝，返回 `null` 表示通过。处理器接收
+`(method, payload, context)`，返回对象或 Promise。上下文包含 `caller`、
+`requestVersion`、`metadata`、`client` 与 `cancellation`。
 
-你注册的能力与内置能力并存，不需要修改 SDK。注册重复的名称会抛出错误，
-传入 `replace: true` 才会覆盖。调用进行期间注销该能力，不会影响这次调用。
+如果没有 `addon/.env`，先将 `addon/.env.example` 复制为 `addon/.env`。
+执行 `npm ci --prefix addon` 和 `npm --prefix addon run mcaddon:base`。
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](migration.md#replace-addon)换成自定义包。
+首次安装时，导入自定义包，在目标世界开启 **实验 → 测试版 API（Beta APIs）** 并启用它。
+连接达到 `READY_V2` 后，可以试试与路由器测试相同的两组参数：
+
+```python
+from mcbe_ws_sdk import RemoteCallError
+
+reply = await server.v2.request(state.id, "custom.greet", {"name": "Alex"})
+assert reply["result"] == {"greeting": "Hello, Alex!"}
+
+try:
+    await server.v2.request(state.id, "custom.greet", {"name": 42})
+except RemoteCallError as exc:
+    assert exc.code == "INVALID_PARAMS"
+else:
+    raise AssertionError("number accepted as a player name")
+```
+
+如果有效参数也得到 `UNSUPPORTED_METHOD`，请确认世界使用的是自己构建的包，
+而不是原版配套包。注册同名方法时，除非传入 `replace: true`，否则会抛出错误；
+通过路由器注销方法不会中断已开始的调用。
 
 ## 注册流生产者
 
@@ -113,9 +136,12 @@ async with stream:
 
 只有在钩子之外启动的任务才需要 `ready()`，因为钩子本身已经运行在 `READY_V2` 之后。
 
-远端返回协议错误时，调用会抛出带有 `code` 和一段简短说明的 `RemoteCallError`。
-传输故障、超时和取消同样会结束调用。通知没有需要等待的回复，所以远端处理器出错时，
-这个错误无法作为响应返回给调用方。
+远端返回协议错误时，调用会抛出 `RemoteCallError`，包含 `code`、错误说明和远端提供的
+`data`（如有）。传输故障、超时和取消也会结束调用。`notify()` 成功只表示本地发送完成，
+没有远端确认，也不会收到处理结果或错误回复。
+
+协商出 `stream/1` 表示连接能传输流，不表示某个生产者已经注册：
+配套默认包有 `demo.ticks`，精简包则没有。
 
 元数据紧凑 JSON 编码后最多 4096 个 UTF-8 字节，并遵守协议对嵌套深度和数值的规则。
 未知的可选字段及其嵌套值会原样往返保留。形如 `sdk.*` 的键是保留的，调用方不能设置；
@@ -158,8 +184,9 @@ async with stream:
 [附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#构建)。
 
 `--base` 或 `MCBE_BASE=1` 会选择 `main.ts`，默认入口则是 `main.demo.ts`，
-两者都输出到 `dist/scripts/main.js`。想添加自己的处理器，请在自己的入口中导入它们，
-并在 `initializeAfterWorldLoad` 里注册一次。
+两者都输出到 `dist/scripts/main.js`。构建另一种包前，请先把已有的包复制到
+`addon/dist/` 之外。想添加自己的处理器，请使用
+[前面的 `startAddon` 入口](#custom-capability)。
 
 `run_world_command` 默认只应用命令禁止列表，需要更严格时，可以向 `handleRunWorldCommand`
 传入明确的允许列表。附加包必须导入开启了 **实验 → 测试版 API（Beta APIs）** 的世界，
