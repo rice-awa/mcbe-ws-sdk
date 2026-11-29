@@ -26,7 +26,7 @@ from mcbe_ws_sdk.server import McbeServer
 from mcbe_ws_sdk.tracing import current_trace
 
 from .test_reliable_facade import QueueWebSocket, RecordingHook, _player_frame, _stop
-from .test_v2_codec import ROOT, typescript
+from .v2_live_runner import baseline_peer, start_live_router
 
 
 @pytest.mark.parametrize("metadata_selected", [False, True])
@@ -235,17 +235,8 @@ async def test_server_pairs_v2_reply_and_dispatches_reverse_request() -> None:
 
 @pytest.mark.asyncio
 async def test_node_addon_router_and_server_exchange_nested_calls_and_notifications() -> None:
-    typescript([])
-    process = await asyncio.create_subprocess_exec(
-        "node",
-        "addon/tests/v2-live.cjs",
-        cwd=ROOT,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    process = await start_live_router()
     assert process.stdin is not None and process.stdout is not None
-    assert json.loads(await asyncio.wait_for(process.stdout.readline(), 5))["type"] == "ready"
     bridge = V2Bridge(timeout_seconds=2)
     hook = RecordingHook()
     server = McbeServer(v2=bridge, hook=hook, settings=GatewaySettings())
@@ -299,6 +290,7 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
     assert hook.state is not None
     endpoint = bridge.connection(hook.state.id)
     assert endpoint is not None
+    assert (await bridge.ready(hook.state.id)).endpoint is endpoint
     meta = {"custom": {"nested": ["玩家", None, True]}}
     try:
         await write(
@@ -329,9 +321,18 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
         assert failure.value.code == "HANDLER_FAILED"
         assert hook.state.requests is not None
         pending_before = hook.state.requests.pending_count
-        await bridge.notify(
-            hook.state.id, "ts.notice", {"hello": "world"}, metadata=meta, trace_id="notice_trace"
-        )
+        if baseline_peer():
+            await endpoint.notify(
+                "ts.notice", {"hello": "world"}, metadata=meta, trace_id="notice_trace"
+            )
+        else:
+            await bridge.notify(
+                hook.state.id,
+                "ts.notice",
+                {"hello": "world"},
+                metadata=meta,
+                trace_id="notice_trace",
+            )
         assert hook.state.requests.pending_count == pending_before
         notice_event = await asyncio.wait_for(events.get(), 5)
         assert notice_event == {
@@ -342,16 +343,27 @@ async def test_node_addon_router_and_server_exchange_nested_calls_and_notificati
         await write(
             {
                 "op": "notify",
+                "key": "notice",
                 "method": "py.notice",
                 "params": {"from": "addon"},
                 "options": {"metadata": meta},
             }
         )
         assert await asyncio.wait_for(notices.get(), 5) == ({"from": "addon"}, meta)
+        assert await asyncio.wait_for(events.get(), 5) == {
+            "type": "notify-sent",
+            "key": "notice",
+            "waiters": [0, 0, 0],
+        }
         with pytest.raises(RemoteCallError) as missing:
             await endpoint.request("ts.missing", {})
         assert missing.value.code == "UNSUPPORTED_METHOD"
-        assert missing.value.data is None
+        if baseline_peer() != "python":
+            assert missing.value.data is None
+        await write({"op": "request", "key": "missing", "method": "py.missing", "params": {}})
+        event = await asyncio.wait_for(events.get(), 5)
+        assert event["type"] == "error" and event["key"] == "missing"
+        assert "UNSUPPORTED_METHOD" in event["message"]
     finally:
         await _stop(websocket, task)
         await write({"op": "close"})

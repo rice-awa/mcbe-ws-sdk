@@ -47,6 +47,23 @@ jobs:
           tests/unit/test_v2_review_regressions.py
           tests/unit/test_v2_runtime.py tests/unit/test_v2_negotiation.py
           tests/unit/test_v2_streams.py tests/unit/test_example_behavior.py
+      - name: Check out the v0.3.0rc1 compatibility baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 503eb6a1f3acb5fadb42a75ee634478700dba070
+          path: .v2-compat-baseline
+          persist-credentials: false
+      - name: Verify both mixed MCBEWS/2 peers
+        env:
+          MCBE_V2_BASELINE: ${{ github.workspace }}/.v2-compat-baseline
+        run: |
+          tests=(
+            tests/unit/test_v2_runtime.py::test_node_addon_router_and_server_exchange_nested_calls_and_notifications
+            tests/unit/test_v2_streams.py::test_real_node_and_python_stream_both_directions_before_producers_finish
+          )
+          MCBE_V2_BASELINE_PEER=typescript python -m pytest -p no:cacheprovider -q "${tests[@]}"
+          MCBE_V2_BASELINE_PEER=python PYTHONPATH="$MCBE_V2_BASELINE/src" \
+            python -m pytest -o pythonpath= -p no:cacheprovider -q "${tests[@]}"
   websockets:
     runs-on: ubuntu-latest
     strategy:

@@ -397,19 +397,10 @@ async def test_cancelled_consumer_wait_cancels_stream_and_ignores_late_items() -
 @pytest.mark.asyncio
 async def test_real_node_and_python_stream_both_directions_before_producers_finish() -> None:
     from .test_reliable_facade import _player_frame
-    from .test_v2_codec import ROOT, typescript
+    from .v2_live_runner import start_live_router
 
-    typescript([])
-    process = await asyncio.create_subprocess_exec(
-        "node",
-        "addon/tests/v2-live.cjs",
-        cwd=ROOT,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    process = await start_live_router()
     assert process.stdin is not None and process.stdout is not None
-    assert json.loads(await asyncio.wait_for(process.stdout.readline(), 15))["type"] == "ready"
     bridge = V2Bridge()
     hook = RecordingHook()
     server = McbeServer(v2=bridge, hook=hook, settings=GatewaySettings())
