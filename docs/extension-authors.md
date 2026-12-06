@@ -212,8 +212,9 @@ are in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addo
 out of `addon/dist/` before building the other variant. To add your own
 handlers, use the [`startAddon` entry shown above](#custom-capability).
 
-`run_world_command` applies the command denylist by default. To narrow it
-further, pass an explicit allowlist to `handleRunWorldCommand`. The addon must
+`run_world_command` executes the command as supplied. Command policy is the
+host's responsibility: authorize the caller and reject any command you do not
+want before invoking the capability. The addon must
 be imported into a world with **Experiments → Beta APIs** enabled, as described
 in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#enable-in-a-world). Automated examples
 do not establish live-game support, so verify your game version and platform
@@ -223,6 +224,6 @@ separately.
 
 The bridge is not a security boundary. None of the following replaces
 authentication and authorization on your host: where a message was delivered
-from, the simulated `MCBEWS_BRIDGE` player, the identity in metadata, and the
-command filtering in the addon. Check each caller's permissions in your Python
-capability handlers, whatever policy the addon applies.
+from, the simulated `MCBEWS_BRIDGE` player, or the identity in metadata. The
+addon does not filter world commands. Check each caller's permissions and
+command policy in your Python host before invoking the capability.

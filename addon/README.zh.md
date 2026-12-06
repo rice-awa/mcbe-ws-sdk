@@ -139,11 +139,11 @@ const unregister = registerV2Stream("custom.ticks", async function* (_method, pa
 
 默认演示构建额外注册：
 
-| 能力 / 流           | 说明                                 |
-| ------------------- | ------------------------------------ |
-| `demo.echo`         | 回显载荷与请求元数据                 |
-| `demo.ticks`        | 有限或无限的索引流；取消后停止生产   |
-| `run_world_command` | 世界命令处理器；命令禁止列表仍然生效 |
+| 能力 / 流           | 说明                               |
+| ------------------- | ---------------------------------- |
+| `demo.echo`         | 回显载荷与请求元数据               |
+| `demo.ticks`        | 有限或无限的索引流；取消后停止生产 |
+| `run_world_command` | 世界命令执行通道；策略由宿主决定   |
 
 `find_entities` 等能力不随包提供。自定义的实体查询由宿主自行定义，并自行校验查询范围。
 
@@ -156,15 +156,11 @@ const unregister = registerV2Stream("custom.ticks", async function* (_method, pa
 
 `successCount` 表示命令成功生效的次数，为零时也会明确显示。桥接调用完成，并不代表世界一定发生了变化。
 
-`run_world_command` 随默认包发布，但安全策略依然生效：
-
-- 默认只使用命令禁止列表：命中列表的命令入口（`execute`、`script`、`op`、
-  `setblock`、`fill` 等）一律拒绝；
-- 需要更严格时，可以向 `handleRunWorldCommand` 传入明确的允许列表；
-- 每次调用仍然必须由 Python 宿主授权。
+`run_world_command` 随默认包发布。它只负责通过指定玩家或主世界维度执行命令，
+SDK 不会过滤命令。请由宿主决定谁可以调用该能力、允许执行哪些命令，
+并在 Python 宿主中授权每一次调用。
 
 桥接层**不是**安全边界。传输归属、模拟玩家和元数据里的身份，都不能代替认证与授权。
-附加包只提供上面这层防御性的命令过滤。
 
 ## 排查
 
@@ -173,7 +169,7 @@ const unregister = registerV2Stream("custom.ticks", async function* (_method, pa
 | 协议协商超时                                  | 附加包没有启用、进入了错误的世界，或者没有开启 **测试版 API**             |
 | 日志出现 `UNSUPPORTED_PROTOCOL`               | 附加包收到了已退休的 scriptevent；请把 Python 宿主或附加包升级到 MCBEWS/2 |
 | `!echo` / `!stream` 返回 `UNSUPPORTED_METHOD` | 安装的是 `--base` 精简包，请改用默认的演示构建                            |
-| `!cmd` 被拒绝                                 | 命令在禁止列表中，或者安装的是 `--base` 精简构建                          |
+| `!cmd` 被拒绝                                 | 安装的是 `--base` 精简构建，或者宿主拒绝了该调用                          |
 | 游戏内没有桥接活动                            | 脚本没有加载；请检查测试版 API、内容日志和附加包是否已启用                |
 | `demo.ticks` 提前停止                         | 消费者取消了这条流，或超出了流的限制                                      |
 

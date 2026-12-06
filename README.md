@@ -104,25 +104,25 @@ has the complete setup. In a multiplayer world, key your per-player state by
 
 ## Find what you need
 
-| Goal | Guide |
-| --- | --- |
-| Install, connect, run commands and troubleshoot | [Getting started](docs/getting-started.md) |
+| Goal                                                  | Guide                                          |
+| ----------------------------------------------------- | ---------------------------------------------- |
+| Install, connect, run commands and troubleshoot       | [Getting started](docs/getting-started.md)     |
 | Add capabilities, notifications, metadata and streams | [Extension authors](docs/extension-authors.md) |
-| Understand queues, lifetimes and ownership | [Architecture](docs/architecture.md) |
-| Subscribe to or intercept game events | [Native events](docs/native-events.md) |
-| Trace requests and diagnose errors | [Diagnostics](docs/diagnostics.md) |
-| Inspect message fields and transport limits | [V2 protocol](docs/protocol-v2.md) |
-| Upgrade from 0.2.x or roll back a deployment | [Migration](docs/migration.md) |
-| Look up classes, methods and parameters | [API reference](docs/reference.md) |
+| Understand queues, lifetimes and ownership            | [Architecture](docs/architecture.md)           |
+| Subscribe to or intercept game events                 | [Native events](docs/native-events.md)         |
+| Trace requests and diagnose errors                    | [Diagnostics](docs/diagnostics.md)             |
+| Inspect message fields and transport limits           | [V2 protocol](docs/protocol-v2.md)             |
+| Upgrade from 0.2.x or roll back a deployment          | [Migration](docs/migration.md)                 |
+| Look up classes, methods and parameters               | [API reference](docs/reference.md)             |
 
 ## Good to know
 
 - **Choosing an addon pack.** The default addon includes snapshots, echo,
   streams and world commands. If you only need snapshots, build the lean pack
   with `npm --prefix addon run mcaddon:base`.
-- **World commands.** They pass through a
-  [command denylist](addon/README.md#world-command-safety), but deciding who may
-  call them is still up to your host.
+- **World commands.** The addon only provides the execution channel. Deciding
+  who may call it and which commands are allowed is up to your host. See
+  [world command safety](addon/README.md#world-command-safety).
 - **Long text.** Native commands are never split and fail if they exceed the
   byte budget. tellraw and script events can be split to stay within the default
   461-byte budget.

@@ -41,7 +41,7 @@ Python 终端会显示发言玩家的只读快照。
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.3.1-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.4.0-py3-none-any.whl
 python server.py
 ```
 
@@ -117,14 +117,14 @@ python examples/player-snapshot/server.py
 | `!player [target]` / `!玩家` | `get_player_snapshot`，默认当前玩家 |
 | `!inv [target]` / `!背包` | `get_inventory_snapshot` |
 | `!wscmd <command>` / `!ws命令` | 原生命令，不需要附加包能力 |
-| `!cmd <command>` / `!命令` | `run_world_command`，以发言玩家为上下文，命中禁止列表的命令被拒绝 |
+| `!cmd <command>` / `!命令` | `run_world_command`，以发言玩家为上下文，允许哪些命令由宿主决定 |
 | `!echo <text>` | `demo.echo`，附带示例元数据 |
 | `!stream [count]` | 消费 `demo.ticks` 直到正常结束（默认 5 项） |
 | `!stream-cancel [count]` | 读取无限生产者的前若干项后取消（默认 3 项） |
 | `!help` / `!帮助` | 显示帮助 |
 
-`run_world_command` 随默认包发布，默认只使用命令禁止列表：命中列表的命令一律拒绝。
-需要更严格时，可以向 `handleRunWorldCommand` 传入明确的允许列表。
+`run_world_command` 随默认包发布。它会按传入内容执行命令，SDK 不会过滤命令。
+请由宿主决定允许哪些调用方和命令，并在调用能力前完成授权。
 `!cmd testfor @s` 会以发送者的玩家上下文执行，包括位置和维度。
 直接调用该能力时，可以把在线玩家的完整名称作为 `player` 传入；省略时沿用主世界上下文。
 `successCount` 为零时，会明确显示成功应用次数为零。
@@ -189,7 +189,7 @@ async with stream:
 | 能力调用超时 | 确认启用的包、目标世界、测试版 API 与 `/wsserver` 连接。 |
 | `UNSUPPORTED_METHOD` | 检查启用的是哪种包。两个配套包都有快照，但只有默认包带演示能力。 |
 | `INVALID_PARAMS` | 检查能力要求的参数名和类型。如果传了快照的目标参数，它必须是字符串。 |
-| `!cmd` 失败但 `!wscmd` 正常 | 命令在命令禁止列表内，或附加包是 `--base` 精简构建。 |
+| `!cmd` 失败但 `!wscmd` 正常 | 附加包是 `--base` 精简构建，或宿主拒绝了该调用。 |
 | 普通聊天没有回复 | 这是预期行为。示例只处理以 ASCII `!` 开头的消息。 |
 | 文本分成多段 | SDK 按 461 字节的经验预算拆分 tellraw 和 scriptevent；原生命令不会被拆分，超限会直接报错。 |
 

@@ -28,7 +28,7 @@ npm run mcaddon:base
 
 默认构建会打包 `addon/scripts/main.demo.ts` 并调用 `registerDemoCapabilities()`，
 因此不需要手动往附加包里复制文件。`demo.echo`、`demo.ticks` 流和
-`run_world_command` 都在 `demoCapabilities.ts` 中统一注册，其中世界命令仍然受命令禁止列表约束。
+`run_world_command` 都在 `demoCapabilities.ts` 中统一注册，其中世界命令只提供执行通道。
 
 ## 运行
 
@@ -58,15 +58,15 @@ python examples/addon-server/server.py --host 0.0.0.0 --port 8080 --log-level DE
 | `!player [target]` / `!玩家` | `get_player_snapshot`，默认当前玩家 | 默认 + 精简 |
 | `!inv [target]` / `!背包` | `get_inventory_snapshot` | 默认 + 精简 |
 | `!wscmd <command>` / `!ws命令` | 原生 `command_client.run`，不需要附加包能力 | 默认 + 精简 |
-| `!cmd <command>` / `!命令` | `run_world_command`，以发言玩家为上下文，命中禁止列表的命令被拒绝 | 仅默认 |
+| `!cmd <command>` / `!命令` | `run_world_command`，以发言玩家为上下文，允许哪些命令由宿主决定 | 仅默认 |
 | `!echo <text>` | `demo.echo`，附带 `example.label` 与 `example.player` 元数据 | 仅默认 |
 | `!stream [count]` | 消费有限的 `demo.ticks` 直到正常结束（默认 5 项） | 仅默认 |
 | `!stream-cancel [count]` | 读取无限生产者的前若干项后取消（默认 3 项） | 仅默认 |
 | `!help` / `!帮助` | 查看帮助 | 默认 + 精简 |
 
 使用 `--base` 精简包时，演示命令会返回一条可读的 `UNSUPPORTED_METHOD` 错误，并提示改用默认构建。
-`run_world_command` 始终应用命令禁止列表；需要更严格时，可以向
-`handleRunWorldCommand` 传入明确的允许列表。
+`run_world_command` 会按传入内容执行命令；SDK 不应用命令策略，
+请在宿主中授权调用方并校验命令。
 
 ### 选择器与执行上下文
 
@@ -80,7 +80,8 @@ python examples/addon-server/server.py --host 0.0.0.0 --port 8080 --log-level DE
 示例会明确显示这一点。
 
 按实体类型选择时，需要写成 `@e[type=minecraft:cow]`，单写 `cow` 不会按类型筛选。
-`setblock` 的位置参数需要三个坐标，例如 `setblock ~ ~ ~ stone`；它仍然被附加包的禁止列表拦截。
+`setblock` 的位置参数需要三个坐标，例如 `setblock ~ ~ ~ stone`；附加包不拦截这条命令，
+是否放行由宿主决定。
 
 ## 顺序、失败与取消
 

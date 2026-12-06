@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+### Breaking
+
+- Remove the addon's built-in command denylist and allowlist.
+  `run_world_command` is now an execution channel only; hosts authorize callers
+  and decide command policy before invoking the capability. The exported
+  `handleRunWorldCommand` no longer accepts a second `allowlist` argument, and
+  `commandSafety.ts` is deleted.
+
+### Deployment
+
+- Raise the behavior and resource pack versions to `1.1.2` without changing
+  their UUIDs, Script API dependencies, minimum engine or MCBEWS/2 wire
+  format. Follow the [pack replacement guide](docs/migration.md#replace-addon)
+  when switching variants or rolling back.
+
 ## 0.3.1
 
 ### Added

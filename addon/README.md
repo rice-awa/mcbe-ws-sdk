@@ -163,7 +163,7 @@ The default demo build additionally registers:
 | ------------------- | --------------------------------------------------------------- |
 | `demo.echo`         | Echoes the payload with request metadata                        |
 | `demo.ticks`        | Finite or unbounded index stream; cancellation stops production |
-| `run_world_command` | World-command handler; the command denylist applies             |
+| `run_world_command` | World-command execution channel; policy is owned by the host    |
 
 Other capabilities, such as `find_entities`, are not bundled. Custom entity
 queries are defined by the host, which must also validate their scope.
@@ -181,17 +181,13 @@ automatically.
 a zero is reported explicitly. A completed bridge call alone does not mean the
 world changed.
 
-`run_world_command` ships in the default package, but its policy still applies:
-
-- The default policy is denylist-only: any command whose entrypoint is on the
-  denylist (`execute`, `script`, `op`, `setblock`, `fill` and others) is
-  rejected.
-- To narrow it further, pass an explicit allowlist to `handleRunWorldCommand`.
-- Every call must still be authorized by the Python host.
+`run_world_command` ships in the default package. It only executes the command
+through the selected player or the overworld dimension; the SDK does not filter
+commands. Decide which callers may invoke the capability and which commands
+they may run, and authorize every call in the Python host.
 
 The bridge is **not** a security boundary. Transport attribution, the simulated
 player and metadata identity cannot replace authentication or authorization.
-The addon provides only the defensive command filter described above.
 
 ## Troubleshooting
 
@@ -200,7 +196,7 @@ The addon provides only the defensive command filter described above.
 | Negotiation times out                         | The pack is not active, you joined the wrong world, or **Beta APIs** is off                           |
 | `UNSUPPORTED_PROTOCOL` in logs                | The addon received a retired script event; update the Python host or the addon so both speak MCBEWS/2 |
 | `UNSUPPORTED_METHOD` for `!echo` or `!stream` | The lean `--base` package is installed. Switch to the default demo build                              |
-| `!cmd` is rejected                            | The command is on the command denylist, or the pack is the lean `--base` build                        |
+| `!cmd` is rejected                            | The pack is the lean `--base` build, or the host rejected the call                                    |
 | No bridge activity in-game                    | The scripts did not load. Check Beta APIs, the content log and whether the pack is active             |
 | `demo.ticks` stops early                      | The consumer cancelled the stream, or the stream hit a limit                                          |
 

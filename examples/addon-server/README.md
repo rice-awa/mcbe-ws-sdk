@@ -32,8 +32,8 @@ scripts never load and negotiation times out. The
 The default build bundles `addon/scripts/main.demo.ts` and calls
 `registerDemoCapabilities()`, so you do not need to copy any files into the
 addon by hand. `demoCapabilities.ts` is the single place that registers
-`demo.echo`, the `demo.ticks` stream and `run_world_command`, which applies the
-command denylist.
+`demo.echo`, the `demo.ticks` stream and `run_world_command`, which provides the
+world-command execution channel.
 
 ## Run
 
@@ -66,7 +66,7 @@ affected by this rule.
 | `!player [target]` / `!玩家` | `get_player_snapshot`, current player by default | Default + lean |
 | `!inv [target]` / `!背包` | `get_inventory_snapshot` | Default + lean |
 | `!wscmd <command>` / `!ws命令` | Native `command_client.run`, no addon capability needed | Default + lean |
-| `!cmd <command>` / `!命令` | `run_world_command` as the chat sender, commands on the denylist rejected | Default only |
+| `!cmd <command>` / `!命令` | `run_world_command` as the chat sender; the host decides which commands are allowed | Default only |
 | `!echo <text>` | `demo.echo`, with `example.label` and `example.player` metadata | Default only |
 | `!stream [count]` | Consume finite `demo.ticks` until normal completion (default 5) | Default only |
 | `!stream-cancel [count]` | Consume a bounded prefix of an unbounded producer, then cancel (default 3) | Default only |
@@ -74,8 +74,8 @@ affected by this rule.
 
 With the lean `--base` package, the demo commands return a readable
 `UNSUPPORTED_METHOD` error along with a hint to use the default build.
-`run_world_command` always applies the command denylist. To narrow it further,
-pass an explicit allowlist to `handleRunWorldCommand`.
+`run_world_command` executes the command as supplied. The SDK does not apply a
+command policy; authorize the caller and validate the command in your host.
 
 ### Selectors and command context
 

@@ -80,11 +80,14 @@ describe("demo capabilities", () => {
     expect(() => registerCapability("run_world_command", () => ({}))).toThrow(/already registered/);
   });
 
-  it("keeps the world-command allowlist and returns a structured rejection", async () => {
+  it("passes any command to the execution channel without addon-side filtering", async () => {
+    const runCommand = vi.fn(() => ({ successCount: 1 }));
+    world.getDimension.mockReturnValue({ runCommand });
     const response = await call("run_world_command", { command: "setblock ~ ~ ~ stone" });
-    expect(response.error).toEqual({
-      code: "INVALID_PARAMS",
-      message: "命令 setblock 不允许通过 addon 执行",
+    expect(runCommand).toHaveBeenCalledWith("setblock ~ ~ ~ stone");
+    expect(response.result).toEqual({
+      ok: true,
+      payload: { output: "命令执行成功", successCount: 1 },
     });
   });
 
@@ -96,7 +99,7 @@ describe("demo capabilities", () => {
     });
   });
 
-  it("executes an allowed world command and reports the result", async () => {
+  it("executes a world command and reports the result", async () => {
     const runCommand = vi.fn(() => ({ successCount: 1 }));
     world.getDimension.mockReturnValue({ runCommand });
     const response = await call("run_world_command", { command: "say hi" });
@@ -143,13 +146,5 @@ describe("demo capabilities", () => {
     const response = await call("run_world_command", { command: "say hi", player });
     expect(response.error).toBeDefined();
     expect(world.getDimension).not.toHaveBeenCalled();
-  });
-
-  it("keeps the command denylist when a player context is supplied", async () => {
-    const runCommand = vi.fn(() => ({ successCount: 1 }));
-    world.getAllPlayers.mockReturnValue([{ name: "Alex", runCommand } as unknown as Player]);
-    const response = await call("run_world_command", { command: "setblock ~ ~ ~ stone", player: "Alex" });
-    expect(response.error).toEqual({ code: "INVALID_PARAMS", message: "命令 setblock 不允许通过 addon 执行" });
-    expect(runCommand).not.toHaveBeenCalled();
   });
 });

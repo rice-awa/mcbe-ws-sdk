@@ -66,7 +66,7 @@ _HELP_TEXT = (
     "Addon 示例命令：\n"
     "  !player [target]  获取玩家快照（默认自己）\n"
     "  !inv [target]     获取背包快照（默认自己）\n"
-    "  !cmd <command>    通过 addon 以自己为上下文执行（命令禁止列表生效）\n"
+    "  !cmd <command>    通过 addon 以自己为上下文执行（策略由宿主决定）\n"
     "  !wscmd <command>  通过 WS commandRequest 执行命令（不调用 addon 能力）\n"
     "  !echo <text>      自定义能力与元数据\n"
     "  !stream [count]   持续流直到正常结束（默认5项）\n"
@@ -510,8 +510,8 @@ def _bounded_text(text: object, limit: int = _MAX_ERROR_BYTES) -> str:
 def _action_hint(capability: str) -> str:
     if capability == "run_world_command":
         return (
-            "\n提示：该命令在 addon 的命令禁止列表内，"
-            "或当前附加包是 --base 精简构建（不含世界命令能力）。"
+            "\n提示：当前附加包可能是 --base 精简构建（不含世界命令能力），"
+            "或宿主拒绝了这次调用。"
         )
     if capability == "demo.ticks":
         return "\n提示：确认附加包为默认演示构建，并启用 stream/1 能力。"

@@ -89,23 +89,23 @@ asyncio.run(server.run_lifetime())
 
 ## 按需查阅
 
-| 目标 | 文档 |
-| --- | --- |
-| 安装、连接、命令与排查 | [快速开始](docs/getting-started.zh.md) |
+| 目标                       | 文档                                         |
+| -------------------------- | -------------------------------------------- |
+| 安装、连接、命令与排查     | [快速开始](docs/getting-started.zh.md)       |
 | 添加能力、通知、元数据和流 | [扩展作者指南](docs/extension-authors.zh.md) |
-| 理解队列、生命周期和职责 | [架构](docs/architecture.zh.md) |
-| 订阅或拦截游戏事件 | [原生事件](docs/native-events.zh.md) |
-| 跟踪请求、诊断错误 | [追踪与诊断](docs/diagnostics.zh.md) |
-| 查看消息字段和传输限制 | [V2 协议](docs/protocol-v2.zh.md) |
-| 从 0.2.x 升级或整套回退 | [迁移指南](docs/migration.zh.md) |
-| 查找类、方法和参数 | [API 参考](docs/reference.zh.md) |
+| 理解队列、生命周期和职责   | [架构](docs/architecture.zh.md)              |
+| 订阅或拦截游戏事件         | [原生事件](docs/native-events.zh.md)         |
+| 跟踪请求、诊断错误         | [追踪与诊断](docs/diagnostics.zh.md)         |
+| 查看消息字段和传输限制     | [V2 协议](docs/protocol-v2.zh.md)            |
+| 从 0.2.x 升级或整套回退    | [迁移指南](docs/migration.zh.md)             |
+| 查找类、方法和参数         | [API 参考](docs/reference.zh.md)             |
 
 ## 使用须知
 
 - **选择附加包。** 默认附加包包含快照、回声、流和世界命令。只需要快照时，
   可以用 `npm --prefix addon run mcaddon:base` 构建精简包。
-- **世界命令。** 命令会先经过[命令禁止列表](addon/README.zh.md#世界命令安全)过滤，
-  但谁有权调用仍由宿主判断。
+- **世界命令。** 附加包只提供执行通道；谁能调用、允许执行哪些命令，都由宿主决定。
+  详见[世界命令安全](addon/README.zh.md#世界命令安全)。
 - **长文本。** 原生命令不会被拆开发送，超过字节预算时直接报错；
   tellraw 和脚本事件则可以按默认的 461 字节预算分片。
 

@@ -1,34 +1,26 @@
 import { world } from "@minecraft/server";
 
-import { findDisallowedCommand } from "./commandSafety";
-
 /**
- * Default policy: no allowlist, so every entrypoint outside the
- * dangerous-command denylist runs. Pass an allowlist to narrow it further.
+ * Run as an exact online player, or in the overworld when player is omitted.
+ *
+ * This is an execution channel only. Deciding which commands a caller may run
+ * is the host's responsibility and belongs before the capability is invoked.
  */
-const DEFAULT_ALLOWLIST: string[] | null = null;
-
-/** Run as an exact online player, or in the overworld when player is omitted. */
-export function handleRunWorldCommand(
-  payload: { command?: string; player?: string },
-  allowlist: string[] | null = DEFAULT_ALLOWLIST
-): {
+export function handleRunWorldCommand(payload: { command?: unknown; player?: unknown }): {
   ok: boolean;
   payload: { output: string; successCount: number };
 } {
-  const command = payload.command?.trim() ?? "";
+  const command = typeof payload.command === "string" ? payload.command.trim() : "";
   if (!command) {
     return {
       ok: false,
       payload: { output: "命令不能为空", successCount: 0 },
     };
   }
-
-  const disallowedCommand = findDisallowedCommand(command, allowlist);
-  if (disallowedCommand) {
+  if (payload.player !== undefined && typeof payload.player !== "string") {
     return {
       ok: false,
-      payload: { output: `命令 ${disallowedCommand} 不允许通过 addon 执行`, successCount: 0 },
+      payload: { output: "player 必须是字符串", successCount: 0 },
     };
   }
 

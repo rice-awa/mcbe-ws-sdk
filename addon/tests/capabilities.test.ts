@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { defaultCapabilityRegistry, handleRunWorldCommand } from "../scripts/bridge/capabilities";
-import { findDeniedCommand, findDisallowedCommand } from "../scripts/bridge/capabilities/commandSafety";
 
 describe("default capability registry", () => {
   it("does not expose run_world_command by default", () => {
@@ -27,12 +26,10 @@ describe("handleRunWorldCommand export", () => {
     expect(handleRunWorldCommand).toBeDefined();
     expect(typeof handleRunWorldCommand).toBe("function");
   });
-});
 
-describe("command safety", () => {
-  it("denies execute and respects allowlist", () => {
-    expect(findDeniedCommand("execute as @a run say x")).toBe("execute");
-    expect(findDisallowedCommand("setblock ~ ~ ~ stone", ["say"])).toBe("setblock");
-    expect(findDisallowedCommand("say hi", ["say"])).toBeUndefined();
+  it("returns a structured failure instead of throwing for a non-string command", () => {
+    const response = handleRunWorldCommand({ command: 42 });
+    expect(response.ok).toBe(false);
+    expect(response.payload.output).toBe("命令不能为空");
   });
 });

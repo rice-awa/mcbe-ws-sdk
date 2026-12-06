@@ -48,7 +48,7 @@ the wheel using its actual filename:
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.3.1-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.4.0-py3-none-any.whl
 python server.py
 ```
 
@@ -129,15 +129,15 @@ Addon example commands:
 | `!player [target]` / `!玩家` | `get_player_snapshot`; current player by default |
 | `!inv [target]` / `!背包` | `get_inventory_snapshot` |
 | `!wscmd <command>` / `!ws命令` | Native command, no addon capability needed |
-| `!cmd <command>` / `!命令` | `run_world_command` as the chat sender; commands on the denylist are rejected |
+| `!cmd <command>` / `!命令` | `run_world_command` as the chat sender; the host decides which commands are allowed |
 | `!echo <text>` | `demo.echo`, with example metadata |
 | `!stream [count]` | Consume `demo.ticks` until normal completion (default 5) |
 | `!stream-cancel [count]` | Consume a bounded prefix of an unbounded producer, then cancel (default 3) |
 | `!help` / `!帮助` | Show help |
 
-`run_world_command` ships in the default package. Its default policy is
-denylist-only: every entrypoint on the command denylist is rejected.
-Pass an explicit allowlist to `handleRunWorldCommand` to narrow it further.
+`run_world_command` ships in the default package. It executes the command as
+supplied; the SDK does not filter commands. Decide which callers and commands
+to allow in your host before invoking the capability.
 `!cmd testfor @s` uses the sender's player context, including position and
 dimension. Direct capability calls may pass an exact online `player` name;
 omitting it retains the overworld context. A zero `successCount` is shown as
@@ -209,7 +209,7 @@ unknown capabilities, invalid parameters and handler failures to
 | Capability call times out | Confirm the active pack, the target world, Beta APIs and the live `/wsserver` connection. |
 | `UNSUPPORTED_METHOD` | Check which pack is active. Both stock variants include snapshots; only the default includes demos. |
 | `INVALID_PARAMS` | Check the method's parameter names and types. The snapshot target, if supplied, is a string. |
-| `!cmd` fails while `!wscmd` works | The command is on the command denylist, or the pack is the lean `--base` build. |
+| `!cmd` fails while `!wscmd` works | The pack is the lean `--base` build, or the host rejected the call. |
 | Ordinary chat gets no reply | This is expected. Examples answer only trimmed messages that start with ASCII `!`. |
 | Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 461-byte empirical budget. Native commands are never split and fail if they exceed it. |
 

@@ -7,8 +7,8 @@ import { handleRunWorldCommand } from "./bridge/capabilities/runWorldCommand";
  * the example server.
  *
  * The default package ships these capabilities. `--base` selects `main.ts`,
- * which registers only the two read-only snapshots. The world command still
- * rejects every entrypoint on the shared dangerous-command denylist.
+ * which registers only the two read-only snapshots. The world command is an
+ * execution channel; the host decides which callers and commands are allowed.
  */
 export function registerDemoCapabilities(): void {
   registerCapability("demo.echo", (_method, payload, context) => ({

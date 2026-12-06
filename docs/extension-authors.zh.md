@@ -188,13 +188,13 @@ async with stream:
 `addon/dist/` 之外。想添加自己的处理器，请使用
 [前面的 `startAddon` 入口](#custom-capability)。
 
-`run_world_command` 默认只应用命令禁止列表，需要更严格时，可以向 `handleRunWorldCommand`
-传入明确的允许列表。附加包必须导入开启了 **实验 → 测试版 API（Beta APIs）** 的世界，
+`run_world_command` 会按传入内容执行命令。命令策略属于宿主：调用能力前先授权调用方，
+并拒绝任何你不希望执行的命令。附加包必须导入开启了 **实验 → 测试版 API（Beta APIs）** 的世界，
 步骤见[附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#在世界中启用)。
 自动化示例不代表实机一定受支持，请自行验证游戏版本和平台。
 
 ## 信任边界
 
 桥接不是安全边界。下面这些都不能代替宿主自己的认证和授权：消息经由哪个载体送达、
-模拟玩家 `MCBEWS_BRIDGE`、元数据里的身份，以及附加包一侧的命令过滤。
-无论附加包采用什么策略，都请在 Python 能力处理器中检查每个调用方的权限。
+模拟玩家 `MCBEWS_BRIDGE`、元数据里的身份。附加包不做命令过滤；请在 Python 宿主
+调用能力前检查每个调用方的权限和命令策略。

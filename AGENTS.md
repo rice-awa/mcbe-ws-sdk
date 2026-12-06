@@ -34,9 +34,9 @@ npm --prefix addon run lint
 npm --prefix addon run typecheck
 npm --prefix addon run mcaddon:production
 npm --prefix addon run mcaddon:base
-python -m build --sdist --wheel --outdir dist/0.3.1/python
-twine check dist/0.3.1/python/*
-python tools/check_dist.py dist/0.3.1/python
+python -m build --sdist --wheel --outdir dist/0.4.0/python
+twine check dist/0.4.0/python/*
+python tools/check_dist.py dist/0.4.0/python
 ```
 
 Use `tools/probe_installed_contract.py` with a wheel installed in an isolated
@@ -126,8 +126,9 @@ copy each packaged output before changing variants.
 Both examples need the companion addon for protocol negotiation. Whenever
 writing import/enable steps, state that the target world must enable
 **Experiments → Beta APIs**; without it scripts do not load. The bridge is not
-a security boundary: the host authorizes callers. The command denylist is a
-defensive filter, not a complete safety policy. See `addon/README.md`.
+a security boundary: the host authorizes callers and owns command policy. The
+addon's world-command capability only executes what the host sends. See
+`addon/README.md`.
 
 Examples dispatch only trimmed player messages starting with ASCII `!`.
 Keep this filtering at the example boundary; protocol frames and native events
