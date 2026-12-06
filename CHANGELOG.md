@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.4.1
 
 ### Fixed
 
@@ -16,6 +16,8 @@
 - Raise `DispatchSettings.event_queue_maxsize` from 256 to 1024. The lane runs
   one event at a time to preserve subscriber order, so its queue has to absorb
   a whole burst rather than drain alongside it.
+
+## 0.4.0
 
 ### Breaking
 

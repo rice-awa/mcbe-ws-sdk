@@ -184,8 +184,8 @@ SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
 | 版本轴 | 当前值 | 含义 |
 | --- | --- | --- |
-| Python SDK | `0.4.0` | 当前发布版本 |
-| npm 项目 | `0.4.0` | 附加包构建项目，标记为 private，不向 npm 发布 |
+| Python SDK | `0.4.1` | 当前发布版本 |
+| npm 项目 | `0.4.1` | 附加包构建项目，标记为 private，不向 npm 发布 |
 | Pack header 与 modules | `1.1.2` | 行为包、资源包的部署版本 |
 | 线协议 | `MCBEWS/2` | 消息与协商规范 |
 | Script API 依赖 | server `2.8.0`、server-ui `2.1.0` | 游戏提供的 API |
@@ -230,7 +230,7 @@ Pack 版本由三个整数组成，不能带 SDK 的预发布后缀。请把同�
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.0-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.1-py3-none-any.whl
    ```
 
    Windows 下使用 `.venv-next\Scripts\pip`。在新环境中安装宿主自己的依赖，
