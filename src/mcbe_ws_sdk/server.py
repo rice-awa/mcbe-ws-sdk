@@ -497,8 +497,17 @@ class McbeServer:
         await state.send_payload(payload)
 
     async def _emit_event(self, state: ConnectionState, event: WsEventType, *args: Any) -> None:
-        """Emit a bus event on the observation lane."""
+        """Emit a bus event on the observation lane.
+
+        Every inbound and outbound frame reaches this method, so an event with no
+        live subscriber would still cost a queue slot, a context copy and a task
+        on the serialised observation lane. Skipping those submissions keeps the
+        lane free for hosts that do subscribe, and stops a frame burst from
+        overflowing a queue that only ever held no-op work.
+        """
         bus = self._manager.event_bus
+        if bus.handler_count(event) == 0:
+            return
 
         async def run() -> None:
             await bus.emit(event, *args)
@@ -738,10 +747,14 @@ class McbeServer:
             return
         event = NativeEvent(header["eventName"], packet)
 
-        async def notify_observers() -> None:
-            await runtime.native_events.notify(event)
+        # ``notify`` only reaches non-interceptor observers, so a connection with
+        # no registration at all would queue work that cannot do anything.
+        if runtime.native_events.listener_count:
 
-        runtime.events.submit(notify_observers, lane="events", label=event.name)
+            async def notify_observers() -> None:
+                await runtime.native_events.notify(event)
+
+            runtime.events.submit(notify_observers, lane="events", label=event.name)
 
         async def deliver() -> None:
             observe("processing_started", event_name=event.name)

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 from structlog.testing import capture_logs
 
-from mcbe_ws_sdk.config import GatewaySettings, WebsocketTransportConfig
+from mcbe_ws_sdk.config import DispatchSettings, GatewaySettings, WebsocketTransportConfig
 from mcbe_ws_sdk.errors import ServerLifecycleError
 from mcbe_ws_sdk.gateway.connection import ConnectionState
 from mcbe_ws_sdk.gateway.events import WsEventType
@@ -368,3 +368,83 @@ def test_default_wiring() -> None:
     assert isinstance(server.manager.sink, DefaultResponseSink)
     assert server.handler.command_registry.list_all_commands() == []
     assert server.v2 is not None
+
+
+@pytest.mark.asyncio
+async def test_observation_lane_skips_events_without_subscribers() -> None:
+    """A host that subscribes to nothing must not load the observation lane.
+
+    Every inbound and outbound frame reaches ``_emit_event``. Submitting no-op
+    work for each of them filled the serialised lane's queue during a frame
+    burst, so the overflow warnings appeared even though no subscriber existed.
+    """
+    server = McbeServer(hook=RecordingHook(), sink=RecordingSink())
+    state = await server.manager.create_connection(send_payload=_send_noop)
+    server._install_tracking(state, _send_noop)
+    state.ready = True
+    assert state.runtime is not None
+    events = state.runtime.events
+
+    for _ in range(600):
+        await server._emit_event(state, WsEventType.RAW_INBOUND, state, "{}")
+        await server._emit_event(state, WsEventType.COMMAND_RESPONSE, state, "{}")
+
+    assert events.pending_count == 0
+    assert events.rejected_count == 0
+    assert events.active_count == 0
+
+    await server.manager.drop_connection(state.id)
+
+
+@pytest.mark.asyncio
+async def test_observation_lane_still_delivers_to_subscribers() -> None:
+    """The subscriber guard must not suppress events that someone awaits."""
+    seen: list[str] = []
+
+    async def on_inbound(state: ConnectionState, raw: str) -> None:
+        seen.append(raw)
+
+    server = McbeServer(hook=RecordingHook(), sink=RecordingSink())
+    server.manager.event_bus.subscribe(WsEventType.RAW_INBOUND, on_inbound, weak=False)
+    state = await server.manager.create_connection(send_payload=_send_noop)
+    server._install_tracking(state, _send_noop)
+    state.ready = True
+    assert state.runtime is not None
+
+    await server._emit_event(state, WsEventType.RAW_INBOUND, state, "frame-1")
+    for _ in range(200):
+        await asyncio.sleep(0)
+        if seen:
+            break
+
+    assert seen == ["frame-1"]
+
+    await server.manager.drop_connection(state.id)
+
+
+@pytest.mark.asyncio
+async def test_native_event_without_listeners_skips_observer_lane() -> None:
+    """``notify`` cannot reach anyone without a registration, so skip the submit."""
+    server = McbeServer(hook=RecordingHook(), sink=RecordingSink())
+    state = await server.manager.create_connection(send_payload=_send_noop)
+    server._install_tracking(state, _send_noop)
+    state.ready = True
+    assert state.runtime is not None
+    events = state.runtime.events
+
+    packet = {
+        "header": {"messagePurpose": "event", "eventName": "ItemUse"},
+        "body": {"item": "minecraft:stone"},
+    }
+    for _ in range(600):
+        await server._dispatch_native_event(state, packet)
+
+    assert events.pending_count == 0
+    assert events.rejected_count == 0
+
+    await server.manager.drop_connection(state.id)
+
+
+def test_event_queue_absorbs_a_frame_burst() -> None:
+    """The serialised lane needs room for a whole burst, not a steady trickle."""
+    assert DispatchSettings().event_queue_maxsize == 1024
