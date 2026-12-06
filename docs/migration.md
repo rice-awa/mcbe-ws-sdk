@@ -202,8 +202,8 @@ for the same revision as your Python wheel. If a pack is already installed,
 
 | Version axis | Current value | Meaning |
 | --- | --- | --- |
-| Python SDK | `0.4.0` | Current release |
-| npm project | `0.4.0` | Addon build project; private, not an npm release |
+| Python SDK | `0.4.1` | Current release |
+| npm project | `0.4.1` | Addon build project; private, not an npm release |
 | Pack header and modules | `1.1.2` | Behavior/resource pack deployment version |
 | Wire protocol | `MCBEWS/2` | Message and negotiation contract |
 | Script API dependencies | server `2.8.0`, server-ui `2.1.0` | Game-provided APIs |
@@ -259,7 +259,7 @@ the variant; check one more read-only call:
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.0-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.1-py3-none-any.whl
    ```
 
    On Windows, use `.venv-next\Scripts\pip` instead. Install your host's own

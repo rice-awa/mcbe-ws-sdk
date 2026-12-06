@@ -101,11 +101,19 @@ class WebsocketTransportConfig:
 
 @dataclass(frozen=True, slots=True)
 class DispatchSettings:
-    """Business-task and request-lifecycle knobs for the reliable path."""
+    """Business-task and request-lifecycle knobs for the reliable path.
+
+    The observation lane runs one event at a time so subscribers keep their
+    relative order, which means its queue has to absorb a whole frame burst
+    rather than drain alongside it. One inbound frame can submit two events
+    (raw inbound plus command response) and one outbound frame submits another,
+    so the default leaves room for several hundred frames arriving together —
+    the game answering a streamed reply is the usual source.
+    """
 
     business_queue_maxsize: int = 256
     max_concurrent_business_tasks: int = 64
-    event_queue_maxsize: int = 256
+    event_queue_maxsize: int = 1024
     max_pending_requests: int = 128
     command_timeout_seconds: float = 5.0
 

@@ -510,8 +510,7 @@ def _bounded_text(text: object, limit: int = _MAX_ERROR_BYTES) -> str:
 def _action_hint(capability: str) -> str:
     if capability == "run_world_command":
         return (
-            "\n提示：当前附加包可能是 --base 精简构建（不含世界命令能力），"
-            "或宿主拒绝了这次调用。"
+            "\n提示：当前附加包可能是 --base 精简构建（不含世界命令能力），或宿主拒绝了这次调用。"
         )
     if capability == "demo.ticks":
         return "\n提示：确认附加包为默认演示构建，并启用 stream/1 能力。"

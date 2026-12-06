@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1
+
+### Fixed
+
+- Stop submitting observation events that no one subscribes to. Every inbound
+  and outbound frame reached `_emit_event`, and a host without event-bus
+  subscribers still paid a queue slot, a context copy and a task per frame on
+  the serialised observation lane. A burst of roughly 200 frames overflowed the
+  lane's queue and logged `business_queue_overflow` and
+  `event_dispatch_overloaded` for work that could not reach anyone. Native
+  events now skip the observer submit the same way when a connection holds no
+  registration at all. Command correlation is unaffected: tracked responses are
+  resolved before the event is emitted.
+- Raise `DispatchSettings.event_queue_maxsize` from 256 to 1024. The lane runs
+  one event at a time to preserve subscriber order, so its queue has to absorb
+  a whole burst rather than drain alongside it.
+
 ## 0.4.0
 
 ### Breaking
