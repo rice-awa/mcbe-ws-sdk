@@ -98,10 +98,10 @@ describe("Minecraft test baseline", () => {
     const resource = readJson<PackManifest>(RESOURCE_MANIFEST);
     const resourceDependency = (behavior.dependencies ?? []).find((item): item is PackDependency => "uuid" in item);
 
-    expect(behavior.header.version).toEqual([1, 1, 2]);
-    expect(behavior.modules[0].version).toEqual([1, 1, 2]);
-    expect(resource.header.version).toEqual([1, 1, 2]);
-    expect(resource.modules[0].version).toEqual([1, 1, 2]);
+    expect(behavior.header.version).toEqual([1, 1, 3]);
+    expect(behavior.modules[0].version).toEqual([1, 1, 3]);
+    expect(resource.header.version).toEqual([1, 1, 3]);
+    expect(resource.modules[0].version).toEqual([1, 1, 3]);
     expect(behavior.header.uuid).toBe("60411f7f-774b-4269-b1cd-f58ebe702995");
     expect(resource.header.uuid).toBe("450332ea-6755-48b6-ab7f-36843065edd1");
     expect(resourceDependency).toEqual({
