@@ -163,7 +163,9 @@ MCBEWS2|sender.session.sequence|index/total|content
 - `MCBEWS_BRIDGE` is transport attribution, not authentication.
 - Before fragmentation, encode every literal `@` in the JSON as `\u0040` so
   Minecraft's `scriptevent` and `tell` message parsers cannot expand it into a
-  selector. The receiver reassembles the fragments first and decodes the JSON
+  selector. On the downlink, also encode `<` and `>` as `\u003c` and `\u003e`
+  to keep comparisons like `x >= 0` out of the command parser.
+  The receiver reassembles the fragments first and decodes the JSON
   afterwards, which restores the original strings. The escaped bytes count
   toward the message, fragment and buffer limits.
 - Split only at Unicode scalar boundaries. Content may contain pipes and

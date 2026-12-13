@@ -80,6 +80,12 @@ arrives, the SDK first restores the pending request's original player and trace,
 and then pairs the reply with its request. One trace can span many requests.
 Unsolicited inbound frames get a new local trace.
 
+For downlink fragments, `prepared` includes `transport_id`, `fragment_index`
+and `fragment_count`. Match `wire_request_id` on the same connection to the
+`received` record for the integer `status_code`, when available. This works
+without full packet capture. A missing status is not success, and a native
+reply is not an addon acknowledgement.
+
 | Stage | Meaning |
 | --- | --- |
 | `received` | A frame arrived, including malformed frames and external output |

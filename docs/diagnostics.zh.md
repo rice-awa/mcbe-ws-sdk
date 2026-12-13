@@ -68,6 +68,10 @@ with trace_scope(trace_id="host-operation"):
 同一个追踪编号可以串联多个请求。收到回复时，SDK 先恢复该待处理请求原来的玩家和追踪上下文，
 再完成请求与回复的配对。没有对应请求的主动收包，会建立新的本地追踪上下文。
 
+下行分片的 `prepared` 记录包含 `transport_id`、`fragment_index` 和 `fragment_count`。
+用同一连接的 `wire_request_id` 关联 `received` 记录，查看游戏返回的整数 `status_code`。
+无需开启完整报文。缺失状态码不代表成功，原生命令响应也不能替代 Addon 业务回执。
+
 | 阶段 | 含义 |
 | --- | --- |
 | `received` | 收到数据包，包括格式非法的输入和外部输出 |

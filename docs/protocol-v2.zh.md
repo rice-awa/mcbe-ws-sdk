@@ -146,7 +146,9 @@ MCBEWS2|sender.session.sequence|index/total|content
 
 - `MCBEWS_BRIDGE` 只是传输归属，不是认证。
 - 分片前，将 JSON 中所有字面量 `@` 编码为 `\u0040`，避免 Minecraft 的
-  `scriptevent` 与 `tell` 的消息解析器把它展开成选择器。接收方先把分片收齐，再解码 JSON，
+  `scriptevent` 与 `tell` 的消息解析器把它展开成选择器。下行还将 `<` 和 `>`
+  编码为 `\u003c` 和 `\u003e`，避免命令解析器处理 `x >= 0` 一类的比较表达式。
+  接收方先把分片收齐，再解码 JSON，
   从而还原原始字符串。转义之后的字节同样计入消息、分片和缓存的限制。
 - 只在 Unicode 标量的边界处切分，内容里可以包含竖线和换行。
 - `index` 与 `total` 必须是规范的正十进制数，从 1 开始计数，一条消息最多 1024 片。

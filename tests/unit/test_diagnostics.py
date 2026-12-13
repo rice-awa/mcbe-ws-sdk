@@ -18,6 +18,7 @@ from mcbe_ws_sdk.gateway.connection import ConnectionState
 from mcbe_ws_sdk.gateway.dispatch import BusinessDispatcher
 from mcbe_ws_sdk.gateway.events import WsEventType
 from mcbe_ws_sdk.gateway.hook import NoOpHook
+from mcbe_ws_sdk.profiles.mcbews_v2.transport import downstream_payloads
 from mcbe_ws_sdk.protocol.minecraft import (
     MinecraftCommandResponse,
     MinecraftErrorFrame,
@@ -286,6 +287,42 @@ async def test_overflow_throwing_and_slow_observer_cannot_block_reply_pairing() 
     assert state.diagnostics.observer_failures > 0
     await stop(ws, task)
     assert cancelled.is_set() and state.diagnostics.task_count == 0
+
+
+@pytest.mark.asyncio
+async def test_fragment_status_correlates_without_payload_or_error_text() -> None:
+    records = []
+    seen = asyncio.Event()
+
+    def observer(record):
+        records.append(record)
+        if record.get("status_code") == -42:
+            seen.set()
+
+    _, ws, task, _, state = await start(observers=(observer,))
+    obj = {
+        "v": "MCBEWS/2",
+        "kind": "notification",
+        "method": "demo.event",
+        "params": "private-script >= 0" * 50,
+    }
+    frames = downstream_payloads(obj, "p.e.2")
+    try:
+        await state.send_payload(frames[1])
+        wire_id = json.loads(frames[1])["header"]["requestId"]
+        reply = json.loads(_command_response_frame(wire_id))
+        reply["body"] = {"statusCode": -42, "statusMessage": "private-error"}
+        await ws.push(json.dumps(reply))
+        await asyncio.wait_for(seen.wait(), 2)
+        related = [r for r in records if r.get("wire_request_id") == wire_id]
+        sent = next(r for r in related if r["stage"] == "prepared")
+        assert sent["transport_id"] == "p.e.2"
+        assert sent["fragment_index"] == 2
+        assert sent["fragment_count"] == len(frames)
+        assert next(r for r in related if r["stage"] == "received")["status_code"] == -42
+        assert "private-" not in json.dumps(records)
+    finally:
+        await stop(ws, task)
 
 
 @pytest.mark.asyncio

@@ -130,9 +130,28 @@ def test_selectors_survive_minecraft_message_interpolation(direction: str, tid: 
     assert len(frames) > 1
 
 
-def test_selector_escaping_counts_toward_message_byte_limit() -> None:
+@pytest.mark.parametrize("repeat", [1, 100])
+def test_scriptevent_protects_comparisons_before_fragmentation(repeat: int) -> None:
     obj = message(length=0)
-    obj["params"] = "@" * 30
+    obj["params"] = {"code": r"if (x >= 0 && y <= 1) log('@s 玩家😀 \\u003c');" * repeat}
+    tid = "p.e.2"
+    commands = [json.loads(p)["body"]["commandLine"] for p in downstream_payloads(obj, tid)]
+    assert (len(commands) == 1) == (repeat == 1)
+    assert all(len(cmd.encode()) <= 461 and not re.search(r"[@<>]", cmd) for cmd in commands)
+    frames = [cmd.removeprefix(COMMAND_PREFIX) for cmd in commands]
+    results = typescript(
+        [{"op": "fragment", "message": obj, "tid": tid, "direction": "down"}, {"op": "init"}]
+        + [{"op": "receive", "frame": f, "direction": "down"} for f in reversed(frames)]
+    )
+    assert results[0]["frames"] == frames
+    assert results[-1]["message"] == obj
+    assert any(">=" in f for f in fragment(obj, "a.e.2", "up"))
+
+
+@pytest.mark.parametrize("char", ["@", "<", ">"])
+def test_carrier_escaping_counts_toward_message_byte_limit(char: str) -> None:
+    obj = message(length=0)
+    obj["params"] = char * 30
     overrides = {"message_bytes": len(encode(obj).encode())}
     with pytest.raises(V2ProtocolError, match="LIMIT_EXCEEDED"):
         fragment(obj, "p.e.2", "down", overrides=overrides)
