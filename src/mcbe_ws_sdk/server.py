@@ -55,6 +55,7 @@ from mcbe_ws_sdk.gateway.sender import SendPriority
 from mcbe_ws_sdk.gateway.sink import DefaultResponseSink, ResponseSink
 from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST
 from mcbe_ws_sdk.profiles.mcbews_v2.runtime import NegotiatedConnection, NegotiationError, V2Bridge
+from mcbe_ws_sdk.profiles.mcbews_v2.transport import downstream_metadata
 from mcbe_ws_sdk.protocol.minecraft import (
     MinecraftCommand,
     MinecraftCommandResponse,
@@ -605,8 +606,15 @@ class McbeServer:
             diagnostics=state.diagnostics,
         ):
             if state.diagnostics is not None:
+                status = body.get("statusCode")
+                fields = (
+                    {"status_code": status}
+                    if purpose == "commandResponse" and type(status) is int
+                    else {}
+                )
                 state.diagnostics.record(
                     "received",
+                    **fields,
                     packet=raw,
                     wire_request_id=str(header.get("requestId", "")),
                     frame_type=purpose,
@@ -854,9 +862,9 @@ class McbeServer:
             )
             try:
                 packet = json.loads(payload)
-                header = packet.get("header", {}) if isinstance(packet, dict) else {}
             except (ValueError, TypeError):
-                header = {}
+                packet = {}
+            header = packet.get("header", {}) if isinstance(packet, dict) else {}
             header = header if isinstance(header, dict) else {}
             with trace_scope(
                 connection_id=str(connection_id),
@@ -870,7 +878,12 @@ class McbeServer:
                 }
                 if diagnostics is not None:
                     diagnostics.remember(fields["wire_request_id"])
-                    diagnostics.record("prepared", packet=payload, **fields)
+                    metadata = (
+                        downstream_metadata(packet.get("body"))
+                        if fields["frame_type"] == "commandRequest"
+                        else {}
+                    )
+                    diagnostics.record("prepared", packet=payload, **fields, **metadata)
                 try:
                     await websocket.send(payload)
                 except BaseException as exc:

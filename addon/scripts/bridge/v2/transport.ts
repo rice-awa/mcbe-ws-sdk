@@ -47,7 +47,9 @@ export function fragment(message: unknown, tid: string, direction: Direction, ov
   const cfg = limits(overrides);
   transportId(tid, direction);
   // Keep Minecraft's scriptevent/tell message parser from expanding payload selectors.
-  const wire = encode(message, cfg).replace(/@/g, "\\u0040");
+  let wire = encode(message, cfg).replace(/@/g, "\\u0040");
+  // Keep comparisons such as >= and <= out of the scriptevent command parser.
+  if (direction === "down") wire = wire.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
   if (utf8ByteLength(wire) > cfg.message_bytes) fail("LIMIT_EXCEEDED");
   const header = MANIFEST.carrier.prefix + "|" + tid + "|" + cfg.chunks + "/" + cfg.chunks + "|";
   const parts: string[] = [];

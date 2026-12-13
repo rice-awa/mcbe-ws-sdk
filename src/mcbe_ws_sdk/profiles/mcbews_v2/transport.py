@@ -21,6 +21,23 @@ PREFIX = MANIFEST["carrier"]["prefix"]
 COMMAND_PREFIX = f"scriptevent {MANIFEST['carrier']['event']} "
 
 
+_DOWN_HEADER = re.compile(
+    re.escape(COMMAND_PREFIX + PREFIX + "|")
+    + rf"({MANIFEST['id_pattern']})\|([1-9][0-9]{{0,3}})/([1-9][0-9]{{0,3}})\|"
+)
+
+
+def downstream_metadata(body: object) -> dict[str, str | int]:
+    """Extract only the bounded carrier header, never the message contents."""
+    command = body.get("commandLine") if isinstance(body, dict) else None
+    if not isinstance(command, str) or not (match := _DOWN_HEADER.match(command)):
+        return {}
+    tid, index, count = match.groups()
+    if not tid.startswith("p.") or not 1 <= int(index) <= int(count) <= LIMITS["chunks"]:
+        return {}
+    return {"transport_id": tid, "fragment_index": int(index), "fragment_count": int(count)}
+
+
 def limits(overrides: dict[str, int] | None = None) -> dict[str, int]:
     """Return validated deployment limits, never exceeding the contract maxima."""
     result = dict(LIMITS)
@@ -63,6 +80,9 @@ def fragment(
     # Minecraft expands selectors in both scriptevent and tell message arguments.
     # JSON escaping preserves literal data until reassembly and JSON decoding.
     wire = encode(message, resource_limits=cfg).replace("@", r"\u0040")
+    if direction == "down":
+        # Keep comparisons such as >= and <= out of the scriptevent command parser.
+        wire = wire.replace("<", r"\u003c").replace(">", r"\u003e")
     if len(wire.encode()) > cfg["message_bytes"]:
         fail("LIMIT_EXCEEDED")
     header = f"{PREFIX}|{transport_id}|{cfg['chunks']}/{cfg['chunks']}|"
