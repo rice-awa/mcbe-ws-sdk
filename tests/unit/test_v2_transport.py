@@ -145,24 +145,46 @@ def test_scriptevent_protects_comparisons_before_fragmentation(repeat: int) -> N
     )
     assert results[0]["frames"] == frames
     assert results[-1]["message"] == obj
-    assert any(">=" in f for f in fragment(obj, "a.e.2", "up"))
+
+
+@pytest.mark.parametrize("repeat", [1, 100])
+def test_tell_protects_comparisons_in_result_previews(repeat: int) -> None:
+    obj = message("response", length=0)
+    obj["result"] = {
+        "value_preview": r'["3 < 2 => false","3 >= 3 => true","玩家😀 @s \\u003c"]' * repeat,
+    }
+    tid = "a.e.2"
+    frames = typescript([{"op": "fragment", "message": obj, "tid": tid, "direction": "up"}])[0][
+        "frames"
+    ]
+    assert (len(frames) == 1) == (repeat == 1)
+    assert all(
+        not re.search(r"[@<>]", f) and len(f) <= 256 and len(f.encode()) <= 1024 for f in frames
+    )
+    assert frames == fragment(obj, tid, "up")
+    pool = ReassemblyPool()
+    values = [pool.receive("c", "s", f, "up") for f in reversed(frames)]
+    assert [v for v in values if v is not None] == [obj]
 
 
 @pytest.mark.parametrize("char", ["@", "<", ">"])
-def test_carrier_escaping_counts_toward_message_byte_limit(char: str) -> None:
+@pytest.mark.parametrize("direction,tid", [("down", "p.e.2"), ("up", "a.e.2")])
+def test_carrier_escaping_counts_toward_message_byte_limit(
+    char: str, direction: str, tid: str
+) -> None:
     obj = message(length=0)
     obj["params"] = char * 30
     overrides = {"message_bytes": len(encode(obj).encode())}
     with pytest.raises(V2ProtocolError, match="LIMIT_EXCEEDED"):
-        fragment(obj, "p.e.2", "down", overrides=overrides)
+        fragment(obj, tid, direction, overrides=overrides)
     assert (
         typescript(
             [
                 {
                     "op": "fragment",
                     "message": obj,
-                    "tid": "p.e.2",
-                    "direction": "down",
+                    "tid": tid,
+                    "direction": direction,
                     "overrides": overrides,
                 }
             ]

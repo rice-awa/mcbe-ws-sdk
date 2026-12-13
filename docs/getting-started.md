@@ -48,7 +48,7 @@ the wheel using its actual filename:
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.4.2-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.4.3-py3-none-any.whl
 python server.py
 ```
 

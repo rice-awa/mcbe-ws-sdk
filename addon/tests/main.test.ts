@@ -117,6 +117,71 @@ describe("addon entry", () => {
     });
   });
 
+  it("delivers syntax errors containing comparisons through tell unchanged", async () => {
+    harness.minecraft.world.afterEvents.worldLoad.emit({});
+    const epoch = await negotiate();
+    harness.runCommand.mockClear();
+    const id = `p.${epoch}.1`;
+    const error = { code: "SYNTAX_ERROR", message: "语法错误：意外的“>=”：出现在“3 >>>=<< 3”" };
+    const result = { ok: false, reason: error.code, error };
+    harness.router.registerCapability("syntax_probe", () => result);
+    sendV2(epoch, { v: "MCBEWS/2", kind: "request", id, method: "syntax_probe", params: {} }, id);
+    await harness.router._testingFlush();
+
+    const frames = emittedFrames(harness.runCommand);
+    expect(frames.join("")).not.toMatch(/[<>]/);
+    const pool = new ReassemblyPool();
+    expect(frames.map((f) => pool.receive("c", "s", f, "up")).filter(Boolean)).toEqual([
+      { v: "MCBEWS/2", kind: "response", id, result, meta: {} },
+    ]);
+  });
+
+  it("reports a rejected tell fragment under the same request id without replaying the handler", async () => {
+    harness.minecraft.world.afterEvents.worldLoad.emit({});
+    const epoch = await negotiate();
+    harness.runCommand.mockClear();
+    const id = `p.${epoch}.1`;
+    const handler = vi.fn(() => ({ preview: "x".repeat(900) }));
+    harness.router.registerCapability("reply_probe", handler);
+    const detail = "语法错误：意外的“>=”";
+    harness.runCommand
+      .mockImplementationOnce(() => ({ successCount: 1 }))
+      .mockImplementationOnce(() => {
+        throw new harness.minecraft.CommandError(detail);
+      });
+    sendV2(epoch, { v: "MCBEWS/2", kind: "request", id, method: "reply_probe", params: {} }, id);
+    await harness.router._testingFlush();
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    const frames = emittedFrames(harness.runCommand);
+    frames.splice(1, 1); // The rejected second fragment never reaches the host.
+    expect(frames.join("")).not.toMatch(/[<>]/);
+    const pool = new ReassemblyPool();
+    expect(frames.map((f) => pool.receive("c", "s", f, "up")).filter(Boolean)).toEqual([
+      {
+        v: "MCBEWS/2",
+        kind: "response",
+        id,
+        error: { code: "HANDLER_FAILED", message: `tell CommandError: ${detail}` },
+        meta: {},
+      },
+    ]);
+  });
+
+  it("stops if tell also rejects the error reply", async () => {
+    harness.minecraft.world.afterEvents.worldLoad.emit({});
+    const epoch = await negotiate();
+    harness.runCommand.mockClear();
+    const id = `p.${epoch}.1`;
+    const reject = () => {
+      throw new harness.minecraft.CommandError("bad command");
+    };
+    harness.runCommand.mockImplementationOnce(reject).mockImplementationOnce(reject);
+    sendV2(epoch, { v: "MCBEWS/2", kind: "request", id, method: "missing", params: {} }, id);
+    await harness.router._testingFlush();
+    expect(harness.runCommand).toHaveBeenCalledTimes(2);
+  });
+
   it("drops a pre-activation business frame instead of buffering it", async () => {
     const epoch = "early";
     sendV2(epoch, { v: "MCBEWS/2", kind: "notification", method: "get_player_snapshot", params: {} }, `p.${epoch}.1`);

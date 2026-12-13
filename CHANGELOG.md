@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.3
+
+### Fixed
+
+- Escape angle brackets in uplink frames before fragmentation so `tell` can
+  carry comparison text in results and errors. If a response command still
+  fails with `CommandError`, send one correlated error without running the
+  handler again. Update to pack 1.1.3 or rebuild your custom addon.
+
 ## 0.4.2
 
 ### Fixed

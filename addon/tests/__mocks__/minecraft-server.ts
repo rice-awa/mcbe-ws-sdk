@@ -36,6 +36,8 @@ export function flushScheduledRuns(): void {
 // Minecraft enum / type stubs required by bridge scripts at type-check time
 // ---------------------------------------------------------------------------
 
+export class CommandError extends Error {}
+
 export enum GameMode {
   survival = "survival",
   creative = "creative",
