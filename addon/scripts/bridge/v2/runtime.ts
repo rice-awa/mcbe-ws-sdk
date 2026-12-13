@@ -8,7 +8,7 @@ import type {
 import { utf8ByteLength } from "../chunking";
 import { MAX_ERROR_MESSAGE_BYTES } from "../constants";
 import { isObject, Message, V2ProtocolError } from "./codec";
-import { fragment, ReassemblyPool } from "./transport";
+import { CarrierCommandError, fragment, ReassemblyPool } from "./transport";
 import { MANIFEST } from "./assets";
 import { IncomingStream, registerStreamHandler, StreamHandler, StreamLimits, StreamManager } from "./streams";
 
@@ -260,7 +260,6 @@ export class V2Endpoint implements V2CapabilityClient {
       return;
     }
     const context = this.context(message, source);
-    const meta = context.metadata ?? {};
     const result = this.options.dispatch
       ? await this.options.dispatch(message.method as string, message.params, context)
       : await this.options.registry.dispatch(message.method as string, message.params, context);
@@ -272,12 +271,7 @@ export class V2Endpoint implements V2CapabilityClient {
         return;
       }
     }
-    try {
-      await this.send({ v: MANIFEST.protocol, kind: "response", id: message.id, result, meta });
-    } catch (error) {
-      if (!(error instanceof V2ProtocolError)) throw error;
-      await this.replyError(message, "HANDLER_FAILED", "invalid handler result");
-    }
+    await this.reply(message, { result });
   }
 
   private context(message: Message, source: string): CapabilityContext {
@@ -295,14 +289,27 @@ export class V2Endpoint implements V2CapabilityClient {
     };
   }
 
-  private async replyError(message: Message, code: string, detail: string): Promise<void> {
-    await this.send({
-      v: MANIFEST.protocol,
-      kind: "response",
-      id: message.id,
-      error: { code, message: detail },
-      meta: message.meta ?? {},
-    });
+  private replyError(message: Message, code: string, detail: string): Promise<void> {
+    return this.reply(message, { error: { code, message: detail } });
+  }
+
+  private async reply(message: Message, payload: { result: Message } | { error: Message }): Promise<void> {
+    const header = { v: MANIFEST.protocol, kind: "response", id: message.id, meta: message.meta ?? {} };
+    try {
+      await this.send({ ...header, ...payload });
+    } catch (error) {
+      let detail: string;
+      if (error instanceof CarrierCommandError) {
+        detail = boundedErrorDetail(`tell CommandError: ${error.message}`, "tell CommandError");
+      } else if (error instanceof V2ProtocolError && "result" in payload) {
+        detail = "invalid handler result";
+      } else {
+        throw error;
+      }
+      // A partial response may already be in flight. Use a fresh transport ID
+      // for one error reply, never replay the handler or recurse on send failure.
+      await this.send({ ...header, error: { code: "HANDLER_FAILED", message: detail } });
+    }
   }
 
   /** Wait for admitted handlers; useful for graceful shutdown and tests. */

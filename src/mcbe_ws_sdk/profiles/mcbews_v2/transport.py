@@ -77,12 +77,13 @@ def fragment(
     """Plan bounded frames with worst-case index overhead before any send."""
     cfg = limits(overrides)
     _transport_id(transport_id, direction)
-    # Minecraft expands selectors in both scriptevent and tell message arguments.
-    # JSON escaping preserves literal data until reassembly and JSON decoding.
-    wire = encode(message, resource_limits=cfg).replace("@", r"\u0040")
-    if direction == "down":
-        # Keep comparisons such as >= and <= out of the scriptevent command parser.
-        wire = wire.replace("<", r"\u003c").replace(">", r"\u003e")
+    # Both scriptevent and tell parse selectors and comparisons before delivery.
+    wire = (
+        encode(message, resource_limits=cfg)
+        .replace("@", r"\u0040")
+        .replace("<", r"\u003c")
+        .replace(">", r"\u003e")
+    )
     if len(wire.encode()) > cfg["message_bytes"]:
         fail("LIMIT_EXCEEDED")
     header = f"{PREFIX}|{transport_id}|{cfg['chunks']}/{cfg['chunks']}|"

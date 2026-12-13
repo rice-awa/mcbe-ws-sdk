@@ -146,8 +146,8 @@ MCBEWS2|sender.session.sequence|index/total|content
 
 - `MCBEWS_BRIDGE` 只是传输归属，不是认证。
 - 分片前，将 JSON 中所有字面量 `@` 编码为 `\u0040`，避免 Minecraft 的
-  `scriptevent` 与 `tell` 的消息解析器把它展开成选择器。下行还将 `<` 和 `>`
-  编码为 `\u003c` 和 `\u003e`，避免命令解析器处理 `x >= 0` 一类的比较表达式。
+  `scriptevent` 与 `tell` 的消息解析器把它展开成选择器。上下行都将 `<` 和 `>`
+  编码为 `\u003c` 和 `\u003e`，避免两端的命令解析器把代码、结果或错误消息中的比较符当作命令语法。
   接收方先把分片收齐，再解码 JSON，
   从而还原原始字符串。转义之后的字节同样计入消息、分片和缓存的限制。
 - 只在 Unicode 标量的边界处切分，内容里可以包含竖线和换行。
@@ -214,6 +214,10 @@ stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
 附加包的路由器提供 `getV2Endpoint(epoch)`、`registerCapability` 与 `registerV2Stream`。
 同一个方法所在的顺序组不能重入：该组执行期间，对它的新调用会以 `LIMIT_EXCEEDED` 拒绝，
 但发往其他组的反向调用仍然允许。通知不会产生错误回复。
+
+若 `tell` 发送响应分片时抛出 `CommandError`，附加包会沿用请求 ID，换用新的传输 ID，
+尝试发送一次带有命令错误摘要的 `HANDLER_FAILED` 回执，不重新执行处理器。
+如果错误回执也未能送达，调用方仍可能超时。
 
 Python 的 `V2Bridge(timeout_seconds=...)` 为一次请求设置一个总期限，
 覆盖进入调度器队列、发送分片和等待回复这几个阶段；协商则使用独立的期限。

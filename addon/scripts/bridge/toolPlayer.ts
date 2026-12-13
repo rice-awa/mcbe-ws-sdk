@@ -1,7 +1,8 @@
-import { GameMode, world, system } from "@minecraft/server";
+import { CommandError, GameMode, world, system } from "@minecraft/server";
 import { spawnSimulatedPlayer } from "@minecraft/server-gametest";
 
 import { MANIFEST } from "./v2/assets";
+import { CarrierCommandError } from "./v2/transport";
 
 const DEBUG = true;
 
@@ -54,7 +55,12 @@ export function ensureToolPlayer(): void {
 export async function sendV2Frame(frame: string): Promise<void> {
   const player = world.getAllPlayers().find((entry) => entry.name === TRUSTED_BRIDGE_PLAYER_NAME);
   if (!player) throw new Error("Tool player is not available");
-  await player.runCommand(`tell @s ${frame}`);
+  try {
+    player.runCommand(`tell @s ${frame}`);
+  } catch (error) {
+    if (error instanceof CommandError) throw new CarrierCommandError(error.message);
+    throw error;
+  }
 }
 
 export function initializeToolPlayer(): void {

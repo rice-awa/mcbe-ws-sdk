@@ -163,8 +163,8 @@ MCBEWS2|sender.session.sequence|index/total|content
 - `MCBEWS_BRIDGE` is transport attribution, not authentication.
 - Before fragmentation, encode every literal `@` in the JSON as `\u0040` so
   Minecraft's `scriptevent` and `tell` message parsers cannot expand it into a
-  selector. On the downlink, also encode `<` and `>` as `\u003c` and `\u003e`
-  to keep comparisons like `x >= 0` out of the command parser.
+  selector. In both directions, also encode `<` and `>` as `\u003c` and `\u003e`
+  so neither parser interprets comparisons in code, results or error messages.
   The receiver reassembles the fragments first and decodes the JSON
   afterwards, which restores the original strings. The escaped bytes count
   toward the message, fragment and buffer limits.
@@ -251,6 +251,11 @@ The addon router exposes `getV2Endpoint(epoch)`, `registerCapability` and
 group is active, new calls into it are rejected with `LIMIT_EXCEEDED`, but
 reverse calls into other groups are still allowed. A notification never gets an
 error reply.
+
+If `tell` rejects a response fragment with `CommandError`, the addon attempts
+one `HANDLER_FAILED` reply with a bounded command diagnostic. It keeps the
+request ID but uses a new transport ID. The handler is never replayed.
+If this reply also fails, the caller may still time out.
 
 For Python requests, `V2Bridge(timeout_seconds=...)` sets a single deadline that
 covers acceptance into the scheduler queue, sending the fragments and waiting
