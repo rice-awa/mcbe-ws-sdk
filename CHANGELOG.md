@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.2
+
+### Fixed
+
+- Escape angle brackets before splitting MCBEWS/2 downlink messages. This keeps
+  comparisons such as `x >= 0` and `y <= 1` out of the Bedrock command parser,
+  where affected fragments were associated with missing replies. The receiver
+  restores the exact payload through JSON decoding. Escapes count toward the
+  existing byte limits. Pack 1.1.2 remains compatible.
+
+### Added
+
+- Correlate downlink fragment numbers with native command status codes via
+  `wire_request_id` in metadata-only diagnostics.
+
 ## 0.4.1
 
 ### Fixed

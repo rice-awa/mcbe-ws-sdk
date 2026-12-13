@@ -202,8 +202,8 @@ for the same revision as your Python wheel. If a pack is already installed,
 
 | Version axis | Current value | Meaning |
 | --- | --- | --- |
-| Python SDK | `0.4.1` | Current release |
-| npm project | `0.4.1` | Addon build project; private, not an npm release |
+| Python SDK | `0.4.2` | Current release |
+| npm project | `0.4.2` | Addon build project; private, not an npm release |
 | Pack header and modules | `1.1.2` | Behavior/resource pack deployment version |
 | Wire protocol | `MCBEWS/2` | Message and negotiation contract |
 | Script API dependencies | server `2.8.0`, server-ui `2.1.0` | Game-provided APIs |
@@ -220,8 +220,8 @@ and does not decide the SDK version.
 ## Replace the installed addon
 
 If MCBE-WS-SDK is not installed, skip to the [first-time setup](getting-started.md#world-setup).
-This release keeps both pack UUIDs and raises the pack version from `1.1.1`
-to `1.1.2`. Default, base and custom builds that use the repository manifests
+Upgrading from 0.4.1 only requires updating the host SDK. The existing
+`1.1.2` packs already decode JSON escapes. Default, base and custom builds that use the repository manifests
 still share the same identity and version within a release. [Minecraft
 ignores imports with the same pack UUID and an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
 Use the steps below for a clean upgrade, to switch variants at the same
@@ -259,7 +259,7 @@ the variant; check one more read-only call:
 
    ```bash
    python -m venv .venv-next
-   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.1-py3-none-any.whl
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.2-py3-none-any.whl
    ```
 
    On Windows, use `.venv-next\Scripts\pip` instead. Install your host's own
