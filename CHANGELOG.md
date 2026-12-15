@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.4
+
+### Added
+
+- Pass a server-side TLS context in `WebsocketTransportConfig.ssl_context` to
+  serve WSS directly. Plain WS remains the default. MCBEWS/2 and the addon
+  are unchanged.
+
 ## 0.4.3
 
 ### Fixed

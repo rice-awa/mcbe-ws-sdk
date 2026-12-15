@@ -202,7 +202,7 @@ for the same revision as your Python wheel. If a pack is already installed,
 
 | Version axis | Current value | Meaning |
 | --- | --- | --- |
-| Python SDK | `0.4.3` | Current release |
+| Python SDK | `0.4.4` | Adds opt-in [WSS support](getting-started.md#serve-wss) |
 | npm project | `0.4.3` | Addon build project; private, not an npm release |
 | Pack header and modules | `1.1.3` | Behavior/resource pack deployment version |
 | Wire protocol | `MCBEWS/2` | Message and negotiation contract |
@@ -214,6 +214,9 @@ A pack version is made of three integers, so it cannot carry the SDK's
 pre-release suffix. Keep the Python and addon artifacts of one release
 together. Upgrading a Script API dependency does not change the wire protocol
 and does not decide the SDK version.
+
+If you're already on pack `1.1.3`, you can upgrade from SDK `0.4.3` to
+`0.4.4` without replacing it. TLS changes the Python listener only.
 
 <a name="replace-addon"></a>
 

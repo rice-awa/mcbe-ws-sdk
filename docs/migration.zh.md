@@ -184,7 +184,7 @@ SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
 | 版本轴 | 当前值 | 含义 |
 | --- | --- | --- |
-| Python SDK | `0.4.3` | 当前发布版本 |
+| Python SDK | `0.4.4` | 新增默认关闭的 [WSS 支持](getting-started.zh.md#serve-wss) |
 | npm 项目 | `0.4.3` | 附加包构建项目，标记为 private，不向 npm 发布 |
 | Pack header 与 modules | `1.1.3` | 行为包、资源包的部署版本 |
 | 线协议 | `MCBEWS/2` | 消息与协商规范 |
@@ -194,6 +194,8 @@ SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
 
 Pack 版本由三个整数组成，不能带 SDK 的预发布后缀。请把同一个发布版本的 Python 包和附加包放在一起保存。
 升级 Script API 依赖既不会改变线协议，也不决定 SDK 的发布版本。
+
+已经使用 `1.1.3` 附加包时，可以直接从 SDK `0.4.3` 升到 `0.4.4`。TLS 只改变 Python 的监听方式。
 
 <a name="replace-addon"></a>
 

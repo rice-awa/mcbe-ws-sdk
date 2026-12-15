@@ -48,7 +48,7 @@ the wheel using its actual filename:
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.4.3-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.4.4-py3-none-any.whl
 python server.py
 ```
 
@@ -67,6 +67,28 @@ The server listens on `127.0.0.1:8080` by default. If Python and Minecraft
 are on different devices, start with `python server.py --host 0.0.0.0 --port 8080`.
 Use the Python machine's LAN IP in `/wsserver` and allow the port through
 its firewall. The example has no authentication; use it on a trusted network.
+
+## Serve WSS from your Python app {#serve-wss}
+
+Plain WebSocket is the default. For direct WSS, load a PEM certificate chain
+and its private key into a server-side TLS context and pass it to the SDK:
+
+```python
+import asyncio
+import ssl
+
+from mcbe_ws_sdk import GatewaySettings, McbeServer, WebsocketTransportConfig
+
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain("fullchain.pem", "privkey.pem")
+settings = GatewaySettings(websocket=WebsocketTransportConfig(ssl_context=tls))
+asyncio.run(McbeServer(settings=settings).run_lifetime())
+```
+
+That port now accepts WSS only. Use a certificate that the game device trusts
+and a connection hostname that matches it. TLS doesn't change MCBEWS/2 or
+enable Minecraft's separate `enableencryption` mechanism. Verify the target game
+client reaches `READY_V2` over WSS before relying on it.
 
 ## Build from source or run the other examples
 
