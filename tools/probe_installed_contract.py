@@ -13,6 +13,7 @@ ships only the MCBEWS/2 authority, and rejects pre-V2 business payloads.
 from __future__ import annotations
 
 import json
+import ssl
 from importlib.resources import files
 from importlib.util import find_spec
 from typing import Any
@@ -90,6 +91,9 @@ def probe_assets() -> None:
     assert hasattr(sdk, "V2Bridge"), "installed wheel is missing V2Bridge"
     exported = set(getattr(sdk, "__all__", ()))
     assert "McbeServer" in exported, "McbeServer is not a declared public export"
+    assert sdk.WebsocketTransportConfig().ssl_context is None
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    assert sdk.WebsocketTransportConfig(ssl_context=tls).ssl_context is tls
 
     for name in REMOVED_PUBLIC_NAMES:
         assert not hasattr(sdk, name), f"retired public name still exists: {name}"

@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import ssl
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+import websockets
 from structlog.testing import capture_logs
+from websockets.exceptions import InvalidMessage
 
 from mcbe_ws_sdk.config import DispatchSettings, GatewaySettings, WebsocketTransportConfig
 from mcbe_ws_sdk.errors import ServerLifecycleError
@@ -31,6 +37,7 @@ from .test_reliable_facade import (
     _error_frame,
     _player_frame,
     _stop,
+    _wait_until,
 )
 
 
@@ -196,7 +203,88 @@ async def test_run_lifetime_passes_transport_options_to_serve(
         "close_timeout": 5.0,
         "max_size": 4096,
         "max_queue": 9,
+        "ssl": None,
     }
+
+
+@pytest.fixture
+def tls_certificate(tmp_path: Path) -> tuple[Path, Path]:
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl CLI is needed to generate a throwaway TLS certificate")
+    cert = tmp_path / "server.pem"
+    key = tmp_path / "server.key"
+    subprocess.run(
+        [
+            openssl,
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    return cert, key
+
+
+@pytest.mark.parametrize("tls", [False, True], ids=["ws-default", "wss"])
+async def test_listener_uses_configured_transport(
+    tls: bool, request: pytest.FixtureRequest
+) -> None:
+    if tls:
+        cert, key = request.getfixturevalue("tls_certificate")
+        tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls_context.load_cert_chain(cert, key)
+        server = McbeServer(
+            settings=GatewaySettings(websocket=WebsocketTransportConfig(ssl_context=tls_context))
+        )
+    else:
+        server = McbeServer()
+
+    task = asyncio.create_task(server.run_lifetime(host="127.0.0.1", port=0))
+    try:
+        await _wait_until(lambda: server._server is not None or task.done())
+        if task.done():
+            await task
+        port = server._server.sockets[0].getsockname()[1]
+        address = f"127.0.0.1:{port}"
+
+        if tls:
+            with pytest.raises((OSError, InvalidMessage)):
+                async with websockets.connect(f"ws://{address}", open_timeout=2):
+                    pytest.fail("TLS listener accepted a plaintext connection")
+            with pytest.raises(ssl.SSLCertVerificationError):
+                async with websockets.connect(f"wss://{address}", open_timeout=2):
+                    pytest.fail("client accepted an untrusted certificate")
+            client_config = {
+                "ssl": ssl.create_default_context(cafile=str(cert)),
+                "server_hostname": "localhost",
+            }
+        else:
+            client_config = {}
+
+        scheme = "wss" if tls else "ws"
+        async with websockets.connect(
+            f"{scheme}://{address}", open_timeout=2, **client_config
+        ) as peer:
+            assert await asyncio.wait_for(peer.recv(), timeout=2) == '{"Result":"true"}'
+    finally:
+        await server.stop()
+        await asyncio.wait_for(task, timeout=2)
+    assert server.manager.connection_count == 0
 
 
 @pytest.mark.asyncio

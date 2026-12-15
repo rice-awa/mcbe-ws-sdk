@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import isfinite
 from numbers import Real
+from ssl import SSLContext
 from types import MappingProxyType
 
 from mcbe_ws_sdk.errors import ConfigurationError
@@ -73,7 +74,11 @@ class FlowControlSettings:
 
 @dataclass(frozen=True, slots=True)
 class WebsocketTransportConfig:
-    """Transport knobs for the server's ``websockets.serve`` lifetime."""
+    """Transport knobs for the server's ``websockets.serve`` lifetime.
+
+    Use a configured server-side ``ssl_context`` to listen for WSS only.
+    The host supplies the certificate and private key; ``None`` keeps plain WS.
+    """
 
     host: str = "0.0.0.0"
     port: int = 8080
@@ -83,6 +88,7 @@ class WebsocketTransportConfig:
     max_size: int | None = 10 * 1024 * 1024
     max_queue: int | None = 32
     response_queue_maxsize: int = 256
+    ssl_context: SSLContext | None = None
 
     def __post_init__(self) -> None:
         if type(self.port) is not int or not 1 <= self.port <= 65535:

@@ -41,7 +41,7 @@ Python 终端会显示发言玩家的只读快照。
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install ./mcbe_ws_sdk-0.4.3-py3-none-any.whl
+python -m pip install ./mcbe_ws_sdk-0.4.4-py3-none-any.whl
 python server.py
 ```
 
@@ -59,6 +59,27 @@ Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`。
 使用 `python server.py --host 0.0.0.0 --port 8080` 启动，
 在 `/wsserver` 中填运行 Python 的机器的局域网 IP，并在防火墙放行端口。
 示例不提供鉴权，请只在可信网络使用。
+
+## 在 Python 应用中监听 WSS {#serve-wss}
+
+默认使用明文 WebSocket。需要直接监听 WSS 时，先将 PEM 证书链与私钥加载到服务端 TLS
+上下文，再将它交给 SDK：
+
+```python
+import asyncio
+import ssl
+
+from mcbe_ws_sdk import GatewaySettings, McbeServer, WebsocketTransportConfig
+
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain("fullchain.pem", "privkey.pem")
+settings = GatewaySettings(websocket=WebsocketTransportConfig(ssl_context=tls))
+asyncio.run(McbeServer(settings=settings).run_lifetime())
+```
+
+这个端口此时只接受 WSS。请使用游戏设备信任的证书，连接时填写证书匹配的主机名。
+TLS 不改变 MCBEWS/2，也不会启用游戏自己的 `enableencryption` 机制。
+部署前请用目标游戏客户端确认 WSS 连接能进入 `READY_V2`。
 
 ## 从源码构建或运行其他示例
 

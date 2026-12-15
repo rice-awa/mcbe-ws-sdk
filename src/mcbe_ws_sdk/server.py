@@ -170,7 +170,8 @@ class McbeServer:
         """Bind a WebSocket server and serve until :meth:`stop` / cancellation.
 
         ``host``/``port`` default to ``settings.websocket.host`` / ``port`` when
-        ``None``. Blocks on an internal event so an explicit ``stop()`` returns
+        ``None``. If ``settings.websocket.ssl_context`` is set, the listener
+        requires TLS. Blocks on an internal event so an explicit ``stop()`` returns
         cleanly; the outer task being cancelled also unwinds into
         :meth:`_graceful_shutdown`.
         """
@@ -191,12 +192,14 @@ class McbeServer:
                 close_timeout=transport.close_timeout,
                 max_size=transport.max_size,
                 max_queue=transport.max_queue,
+                ssl=transport.ssl_context,
             ) as server:
                 self._server = server
                 logger.info(
                     "server_listening",
                     host=serve_host,
                     port=serve_port,
+                    scheme="wss" if transport.ssl_context is not None else "ws",
                 )
                 await self._stopped.wait()
         finally:
