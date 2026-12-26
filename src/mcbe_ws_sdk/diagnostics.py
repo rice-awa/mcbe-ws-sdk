@@ -146,8 +146,8 @@ class Diagnostics:
                     except (ValueError, UnicodeDecodeError):
                         value = raw.decode("utf-8", errors="replace")
                     record["packet"] = value
-        record = self._redact(record)
-        return record
+        redacted: dict[str, Any] = self._redact(record)
+        return redacted
 
     def record(
         self, stage: str, *, packet: str | bytes | None = None, **fields: str | int | None
