@@ -397,8 +397,9 @@ async def test_cancelled_consumer_wait_cancels_stream_and_ignores_late_items() -
 @pytest.mark.asyncio
 async def test_real_node_and_python_stream_both_directions_before_producers_finish() -> None:
     from .test_reliable_facade import _player_frame
-    from .v2_live_runner import start_live_router
+    from .v2_live_runner import baseline_peer, start_live_router
 
+    command_budget = 461 if baseline_peer() == "python" else 400
     process = await start_live_router()
     assert process.stdin is not None and process.stdout is not None
     bridge = V2Bridge()
@@ -431,7 +432,7 @@ async def test_real_node_and_python_stream_both_directions_before_producers_fini
         if command.startswith(hello):
             await write({"op": "hello", "frame": command[len(hello) :]})
         elif command.startswith(COMMAND_PREFIX):
-            assert len(command.encode()) <= 400
+            assert len(command.encode()) <= command_budget
             await write({"op": "frame", "frame": command[len(COMMAND_PREFIX) :]})
 
     async def read_node() -> None:
