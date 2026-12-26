@@ -36,7 +36,7 @@ def test_raw_command_over_custom_budget_raises_frame_too_large_error():
         middleware.chunk_raw_command("say this command is too long")
 
 
-@pytest.mark.parametrize("size", [460, 461])
+@pytest.mark.parametrize("size", [399, 400])
 def test_raw_command_at_the_byte_budget_is_accepted(size: int) -> None:
     command = "say " + "x" * (size - 4)
     assert len(command.encode("utf-8")) == size
@@ -46,9 +46,9 @@ def test_raw_command_at_the_byte_budget_is_accepted(size: int) -> None:
 
 
 def test_raw_command_one_byte_over_budget_is_rejected() -> None:
-    command = "say " + "x" * (462 - 4)
-    assert len(command.encode("utf-8")) == 462
-    with pytest.raises(FrameTooLargeError, match="462 > 461"):
+    command = "say " + "x" * (401 - 4)
+    assert len(command.encode("utf-8")) == 401
+    with pytest.raises(FrameTooLargeError, match="401 > 400"):
         FlowControlMiddleware(FlowControlSettings()).chunk_raw_command(command)
 
 
@@ -68,7 +68,7 @@ def test_tellraw_short_text_single_chunk_under_budget():
     mid = FlowControlMiddleware(FlowControlSettings())
     payloads = mid.chunk_tellraw("Hello world")
     assert len(payloads) == 1
-    assert len(_command_line(payloads[0]).encode("utf-8")) <= 461
+    assert len(_command_line(payloads[0]).encode("utf-8")) <= 400
 
 
 def test_tellraw_long_text_chunks_within_budget():
@@ -77,7 +77,7 @@ def test_tellraw_long_text_chunks_within_budget():
     payloads = mid.chunk_tellraw(long_text)
     assert len(payloads) >= 2
     for payload in payloads:
-        assert len(_command_line(payload).encode("utf-8")) <= 461
+        assert len(_command_line(payload).encode("utf-8")) <= 400
 
 
 def test_tellraw_cjk_and_emoji_reassemble_without_loss() -> None:
@@ -86,7 +86,7 @@ def test_tellraw_cjk_and_emoji_reassemble_without_loss() -> None:
     payloads = mid.chunk_tellraw(text)
     assert len(payloads) >= 2
     for payload in payloads:
-        assert len(_command_line(payload).encode("utf-8")) <= 461
+        assert len(_command_line(payload).encode("utf-8")) <= 400
     color = "§a"
     rebuilt = "".join(_tellraw_text(payload)[len(color) :] for payload in payloads)
     assert rebuilt == text
@@ -101,7 +101,7 @@ def test_tellraw_long_target_still_chunks_and_preserves_target() -> None:
     for payload in payloads:
         command = _command_line(payload)
         assert command.startswith(f"tellraw {target} ")
-        assert len(command.encode("utf-8")) <= 461
+        assert len(command.encode("utf-8")) <= 400
     color = "§a"
     rebuilt = "".join(_tellraw_text(payload)[len(color) :] for payload in payloads)
     assert rebuilt == text

@@ -22,6 +22,7 @@ def test_contract_independent_and_all_axes_defined() -> None:
         "stream_error",
         "stream_cancel",
     }
+    assert manifest["defaults"]["command_bytes"] == 400
     assert manifest["limits"]["command_bytes"] == 461
     assert manifest["limits"]["upstream_code_points"] == 256
     assert manifest["carrier"]["event"] == "mcbews:packet_v2"

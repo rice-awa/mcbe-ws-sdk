@@ -87,7 +87,7 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 并让大块内容公平地分享发送机会。想避免长文本占用请求通道，
 可以把 `state.send_bulk` 传给 `McbeOutboundDelivery`。
 
-最终命令行的字节预算默认是 461 个 UTF-8 字节，只能调低。
+最终命令行默认使用 400 个 UTF-8 字节，显式配置最多可用 461 字节。
 tellraw 和带帧的 scriptevent 可以拆成多条命令；原生命令不会被拆分，超出预算时直接报错。
 MCBEWS/2 的上行单独测量完整的载体帧，不沿用下行的预算。
 

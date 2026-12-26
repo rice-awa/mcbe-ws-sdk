@@ -4,6 +4,14 @@ import { utf8ByteLength } from "../scripts/bridge/chunking";
 
 describe("v2 bounded carrier", () => {
   const message = { v: "MCBEWS/2", kind: "request", id: "p.e.1", method: "echo", params: "玩家😀|\n".repeat(600) };
+  it("sends at 400 bytes by default and accepts explicitly configured larger commands", () => {
+    const commands = downstreamCommands(message, "p.e.2");
+    expect(commands.every((v) => utf8ByteLength(v) <= 400)).toBe(true);
+    const frames = fragment(message, "p.e.2", "down", { command_bytes: 461 });
+    expect(frames.some((v) => utf8ByteLength(v) > 400)).toBe(true);
+    const pool = new ReassemblyPool();
+    expect(frames.map((f) => pool.receive("c", "s", f, "down")).filter(Boolean)).toEqual([message]);
+  });
   it("roundtrips reverse-order downlink under lowered final command budget", () => {
     const commands = downstreamCommands(message, "p.e.2", { command_bytes: 180 });
     expect(commands.length).toBeGreaterThan(2);

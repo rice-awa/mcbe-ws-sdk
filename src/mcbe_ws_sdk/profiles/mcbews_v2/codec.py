@@ -10,6 +10,7 @@ from typing import Any
 
 MANIFEST: dict[str, Any] = json.loads(files(__package__).joinpath("manifest.json").read_text())
 LIMITS: dict[str, int] = MANIFEST["limits"]
+DEFAULT_COMMAND_BYTES: int = MANIFEST["defaults"]["command_bytes"]
 
 
 class V2ProtocolError(ValueError):

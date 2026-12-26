@@ -25,7 +25,7 @@ from .test_reliable_facade import (
 def test_entry_owns_settings_and_bridge() -> None:
     settings = GatewaySettings(
         websocket=WebsocketTransportConfig(port=9999),
-        flow=FlowControlSettings(command_line_byte_budget=400),
+        flow=FlowControlSettings(command_line_byte_budget=320),
     )
     bridge = V2Bridge()
     server = McbeServer(settings=settings, v2=bridge)
@@ -33,7 +33,7 @@ def test_entry_owns_settings_and_bridge() -> None:
     assert server.settings is settings
     assert server.settings.flow is settings.flow
     assert server.settings.websocket is settings.websocket
-    assert McbeServer().settings.flow.command_line_byte_budget == 461
+    assert McbeServer().settings.flow.command_line_byte_budget == 400
 
 
 async def test_native_response_pairs_and_connection_releases() -> None:

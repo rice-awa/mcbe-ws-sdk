@@ -39,6 +39,15 @@ def frame(tid: str = "a.e.1", i: int = 1, n: int = 2, content: str = "x") -> str
     return f"MCBEWS2|{tid}|{i}/{n}|{content}"
 
 
+def test_default_receiver_accepts_explicit_legacy_budget() -> None:
+    obj = message()
+    frames = fragment(obj, "p.e.2", "down", overrides={"command_bytes": 461})
+    assert 400 < max(len((COMMAND_PREFIX + f).encode()) for f in frames) <= 461
+    pool = ReassemblyPool()
+    received = [pool.receive("c", "s", f, "down") for f in frames]
+    assert received[-1] == obj
+
+
 def test_notification_frame_matches_the_v2_wire_contract() -> None:
     obj = {
         "v": "MCBEWS/2",
@@ -137,7 +146,7 @@ def test_scriptevent_protects_comparisons_before_fragmentation(repeat: int) -> N
     tid = "p.e.2"
     commands = [json.loads(p)["body"]["commandLine"] for p in downstream_payloads(obj, tid)]
     assert (len(commands) == 1) == (repeat == 1)
-    assert all(len(cmd.encode()) <= 461 and not re.search(r"[@<>]", cmd) for cmd in commands)
+    assert all(len(cmd.encode()) <= 400 and not re.search(r"[@<>]", cmd) for cmd in commands)
     frames = [cmd.removeprefix(COMMAND_PREFIX) for cmd in commands]
     results = typescript(
         [{"op": "fragment", "message": obj, "tid": tid, "direction": "down"}, {"op": "init"}]

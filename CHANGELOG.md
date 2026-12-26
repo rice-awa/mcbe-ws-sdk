@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Lower the default outbound command budget from 461 to 400 UTF-8 bytes.
+  BedrockOnLinux 1.26.71.1 disconnected on 428-byte tellraw and scriptevent
+  commands. Explicit budgets up to 461 bytes still work on compatible clients.
+  Receivers and uplink limits are unchanged.
+
 ## 0.4.4
 
 ### Added

@@ -54,10 +54,10 @@
 ### 流控层（flow）
 
 - `FlowControlMiddleware` 分片 tellraw / scriptevent / raw。
-- 字节预算默认 461 UTF-8 字节（经验值），只能降低；真实 UTF-8 字节校验，非估算。
+- 字节预算默认 400 UTF-8 字节，显式配置最高 461 字节；真实 UTF-8 字节校验，非估算。
 - 句子语义优先分片 + 字符/字节兜底。
 - 分片节流延迟（tellraw / scriptevent）。
-- MCBEWS/2 上行独立测量完整载体帧，不套用下行 461 字节预算。
+- MCBEWS/2 上行独立测量完整载体帧，不套用下行命令预算。
 
 ### 命令层（command）
 

@@ -109,8 +109,8 @@ bytes can be queued, reserves capacity for control frames, and shares the send
 capacity fairly among bulk content. To keep long text from blocking requests,
 pass `state.send_bulk` to `McbeOutboundDelivery`.
 
-The budget for the final command line defaults to 461 UTF-8 bytes and can only
-be lowered. tellraw and framed scriptevents may be split across several
+The final command line defaults to 400 UTF-8 bytes. Explicit budgets may
+reach 461 bytes. Tellraw and framed scriptevents may be split across several
 commands. Native commands are never split and fail if they exceed the budget.
 MCBEWS/2 uplink measures the whole carrier frame on its own and does not inherit
 the downlink budget.

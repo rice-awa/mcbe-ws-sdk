@@ -233,7 +233,7 @@ unknown capabilities, invalid parameters and handler failures to
 | `INVALID_PARAMS` | Check the method's parameter names and types. The snapshot target, if supplied, is a string. |
 | `!cmd` fails while `!wscmd` works | The pack is the lean `--base` build, or the host rejected the call. |
 | Ordinary chat gets no reply | This is expected. Examples answer only trimmed messages that start with ASCII `!`. |
-| Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 461-byte empirical budget. Native commands are never split and fail if they exceed it. |
+| Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 400-byte empirical budget. Native commands are never split and fail if they exceed it. |
 
 When negotiation fails, the WebSocket closes with code `1008` and a short reason
 token of at most 123 UTF-8 bytes. See [diagnostics](diagnostics.md) for

@@ -168,6 +168,9 @@
     "reason_max_bytes": 123,
     "reject_notice": "mcbews:protocol_reject"
   },
+  "defaults": {
+    "command_bytes": 400
+  },
   "limits": {
     "command_bytes": 461,
     "upstream_code_points": 256,

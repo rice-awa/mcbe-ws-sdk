@@ -86,9 +86,10 @@ protocol and is unrelated to MCBEWS/1. It stays as Bedrock defines it.
 | `mcbe_ws_sdk.extensions.mcbews_v1.*` | Removed |
 | v1 bridge codecs and wire vectors | Old frames are rejected, not decoded for business |
 
-The 461-byte command budget, which was determined empirically, is preserved. It
-now comes from the MCBEWS/2 manifest (`limits.command_bytes`) and can only be
-lowered.
+The default command budget is now 400 UTF-8 bytes. If your host explicitly
+sets `FlowControlSettings.command_line_byte_budget` to 461, remove the override
+to use the new default. Check native commands over 400 bytes before upgrading:
+they fail rather than split. The wire ceiling remains 461 bytes.
 
 ### Addon bridge and host business helpers
 
@@ -289,7 +290,6 @@ automatically replayed.
 - `NoOpHook`, `ConnectionHook`, `ResponseSink`, `OutboundText`,
   `SystemNotification` and `McbeOutboundDelivery` keep their roles.
 - Native event subscriptions and interceptors work as before.
-- The 461-byte command budget, sentence-aware splitting and the rule that native
-  commands are never split are unchanged.
+- Sentence-aware splitting is unchanged. Native commands are never split.
 - Automated tests do not prove live-game support; verify the target game
   version, platform and addon loading separately.

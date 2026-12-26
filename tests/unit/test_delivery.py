@@ -12,7 +12,7 @@ from mcbe_ws_sdk.delivery import McbeOutboundDelivery
 
 @pytest.mark.asyncio
 async def test_send_tellraw_long_text_chunked_within_byte_budget():
-    """Long tellraw must be chunked by FlowControlMiddleware; each raw commandLine <= 461 B."""
+    """Long tellraw must be chunked by FlowControlMiddleware; each raw commandLine <= 400 B."""
     sent: list[str] = []
 
     async def send_payload(payload: str) -> None:
@@ -34,7 +34,7 @@ async def test_send_tellraw_long_text_chunked_within_byte_budget():
         assert data["header"]["messagePurpose"] == "commandRequest"
         cmd_line = data["body"]["commandLine"]
         assert cmd_line.startswith("tellraw ")
-        assert len(cmd_line.encode("utf-8")) <= 461
+        assert len(cmd_line.encode("utf-8")) <= 400
         assert data["body"]["origin"]["type"] == "player"
 
 

@@ -42,7 +42,8 @@ def render() -> str:
             "string; max_peers: number; max_challenges: number; challenge_ms: number; "
             "lease_ms: number; refresh_ms: number; max_control_sends: number }; admission: { "
             "states: string[]; reasons: string[]; close_code: number; reason_max_bytes: "
-            "number; reject_notice: string }; limits: Record<string, number>; streams: "
+            "number; reject_notice: string }; defaults: { command_bytes: number }; "
+            "limits: Record<string, number>; streams: "
             "Record<string, number> }"
         ),
         "vectors": (

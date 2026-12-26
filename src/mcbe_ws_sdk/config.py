@@ -1,6 +1,6 @@
 """Frozen gateway settings.
 
-The empirical command budget comes from the current protocol manifest.
+The protocol manifest separates the send default from the wire ceiling.
 Every connection uses managed business lanes.
 """
 
@@ -14,9 +14,7 @@ from ssl import SSLContext
 from types import MappingProxyType
 
 from mcbe_ws_sdk.errors import ConfigurationError
-from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST
-
-_DEFAULT_COMMAND_LINE_BYTE_BUDGET = int(MANIFEST["limits"]["command_bytes"])
+from mcbe_ws_sdk.profiles.mcbews_v2.codec import DEFAULT_COMMAND_BYTES, LIMITS
 
 
 def _require_positive_int(value: object, field_name: str) -> None:
@@ -37,7 +35,7 @@ def _require_finite_real(value: object, field_name: str, *, allow_zero: bool = F
 
 @dataclass(frozen=True, slots=True)
 class FlowControlSettings:
-    command_line_byte_budget: int = _DEFAULT_COMMAND_LINE_BYTE_BUDGET
+    command_line_byte_budget: int = DEFAULT_COMMAND_BYTES
     max_chunk_content_length: int = 400
     chunk_sentence_mode: bool = True
     chunk_delays: Mapping[str, float] = field(
@@ -51,10 +49,10 @@ class FlowControlSettings:
 
     def __post_init__(self) -> None:
         _require_positive_int(self.command_line_byte_budget, "flow.command_line_byte_budget")
-        if self.command_line_byte_budget > _DEFAULT_COMMAND_LINE_BYTE_BUDGET:
+        if self.command_line_byte_budget > LIMITS["command_bytes"]:
             raise ConfigurationError(
-                "flow.command_line_byte_budget may only lower the MCBEWS/2 empirical ceiling "
-                f"({_DEFAULT_COMMAND_LINE_BYTE_BUDGET})"
+                "flow.command_line_byte_budget exceeds the MCBEWS/2 ceiling "
+                f"({LIMITS['command_bytes']})"
             )
         _require_positive_int(self.max_chunk_content_length, "flow.max_chunk_content_length")
         try:

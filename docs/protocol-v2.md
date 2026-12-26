@@ -183,7 +183,7 @@ Manifest limits are hard maxima and may only be lowered:
 
 | Scope | Default |
 | --- | --- |
-| Downlink final `commandLine` | 461 UTF-8 bytes |
+| Downlink final `commandLine` | 400 UTF-8 bytes by default, 461 maximum |
 | Uplink full carrier frame | 256 Unicode code points and 1024 UTF-8 bytes |
 | One logical message | 65536 bytes |
 | Incomplete messages per source | 16 IDs / 131072 bytes |
@@ -191,9 +191,10 @@ Manifest limits are hard maxima and may only be lowered:
 | Process/world shared pool | 256 IDs / 1048576 bytes |
 | Active IDs plus tombstones | 2048 |
 
-The downlink budget was determined empirically, and deployments may lower it.
-Uplink measures the whole frame on its own and does not inherit the 461-byte
-budget.
+Senders use `defaults.command_bytes` unless the host sets a budget. Receivers
+accept commands up to `limits.command_bytes` for compatibility. The budget
+covers the command prefix and escaped payload, not the outer WebSocket JSON.
+Uplink measures the whole frame independently.
 
 The idle TTL is 30000 ms. Each receive samples the millisecond clock once, and a
 message that is exactly at the deadline counts as expired. Completion, conflict,

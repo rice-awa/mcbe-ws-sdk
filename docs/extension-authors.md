@@ -187,7 +187,7 @@ permission.
 | --- | --- |
 | Message size | 65536 UTF-8 bytes |
 | Metadata | 4096 compact JSON UTF-8 bytes |
-| Downlink command line | 461 UTF-8 bytes, lowerable only |
+| Downlink command line | 400 UTF-8 bytes by default, 461 maximum |
 | Uplink carrier frame | 256 Unicode code points and 1024 UTF-8 bytes |
 | Active streams per endpoint | 16 both directions |
 | Buffered items per consumer | 32 items / 131072 item bytes |

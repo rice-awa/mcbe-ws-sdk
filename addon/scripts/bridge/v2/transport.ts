@@ -1,4 +1,5 @@
 import { utf8ByteLength } from "../chunking";
+import { COMMAND_LINE_BYTE_BUDGET } from "../constants";
 import { FragmentAssembler } from "../reassembly";
 import { MANIFEST } from "./assets";
 import { decode, encode, fail, matches, Message } from "./codec";
@@ -47,7 +48,7 @@ function fits(frame: string, direction: Direction, cfg: Limits): boolean {
     : Array.from(frame).length <= cfg.upstream_code_points && utf8ByteLength(frame) <= cfg.upstream_bytes;
 }
 export function fragment(message: unknown, tid: string, direction: Direction, overrides: Limits = {}): string[] {
-  const cfg = limits(overrides);
+  const cfg = limits({ command_bytes: COMMAND_LINE_BYTE_BUDGET, ...overrides });
   transportId(tid, direction);
   // Both scriptevent and tell parse selectors and comparisons before delivery.
   const wire = encode(message, cfg).replace(/@/g, "\\u0040").replace(/</g, "\\u003c").replace(/>/g, "\\u003e");

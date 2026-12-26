@@ -79,7 +79,7 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 | `mcbe_ws_sdk.extensions.mcbews_v1.*` | 已删除 |
 | v1 桥编解码与线向量 | 旧帧只被拒绝，不再解码执行 |
 
-461 字节的命令预算（由实测得出）继续保留，现在它来自 MCBEWS/2 清单中的 `limits.command_bytes`，并且只能调低。
+完整命令默认预算降为 400 个 UTF-8 字节。如果宿主已将 `FlowControlSettings.command_line_byte_budget` 显式设为 461，请移除该设置以使用新默认值。升级前请检查超过 400 字节的原生命令：超出预算时会直接报错。协议上限仍为 461 字节。
 
 ### 附加包桥与宿主业务辅助
 
@@ -254,5 +254,5 @@ Pack 版本由三个整数组成，不能带 SDK 的预发布后缀。请把同�
 - `NoOpHook`、`ConnectionHook`、`ResponseSink`、`OutboundText`、
   `SystemNotification` 与 `McbeOutboundDelivery` 的职责不变。
 - 原生事件订阅与拦截器的行为不变。
-- 461 字节的命令预算、优先按句子分片，以及原生命令不拆分发送的规则都没有变。
+- 优先按句子分片和原生命令不拆分的规则保持不变。
 - 自动化测试不等于实机支持；请单独验证目标游戏版本、平台与附加包加载情况。

@@ -46,7 +46,7 @@ import structlog
 import websockets
 
 import mcbe_ws_sdk
-from mcbe_ws_sdk.profiles.mcbews_v2.codec import LIMITS, decode, encode
+from mcbe_ws_sdk.profiles.mcbews_v2.codec import DEFAULT_COMMAND_BYTES, LIMITS, decode, encode
 from mcbe_ws_sdk.profiles.mcbews_v2.transport import ReassemblyPool, fragment
 
 _SAMPLE_GLYPH = "重构基线🙂"
@@ -324,8 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--command-budget",
         type=_command_budget,
-        default=LIMITS["command_bytes"],
-        help="commandLine byte budget (461 is the MCBEWS/2 empirical default)",
+        default=DEFAULT_COMMAND_BYTES,
+        help="commandLine byte budget (default: %(default)s)",
     )
     parser.add_argument("--out", type=Path, default=None, help="write the JSON report here")
     args = parser.parse_args(argv)

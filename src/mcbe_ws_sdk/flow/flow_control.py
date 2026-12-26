@@ -26,13 +26,7 @@ class FlowControlMiddleware:
 
     @property
     def _byte_budget(self) -> int:
-        """Empirically measured safe upper bound for MCBE ``commandLine`` bytes.
-
-        Source: stepped stress test (200B→512B, step 1B, interval 0ms, 222 packets).
-          Largest successful ``commandLine``: 461 B
-          First failing ``commandLine``: 462 B
-        461 is treated as a hard limit; beyond it the server rejects ``commandRequest``.
-        """
+        """Configured UTF-8 budget for the complete command, including its prefix."""
         return self.settings.command_line_byte_budget
 
     def chunk_delay_for(self, kind: str) -> float:
@@ -60,8 +54,8 @@ class FlowControlMiddleware:
 
         Empty text returns ``[]``; the caller decides whether anything still must be
         sent. Each JSON ``commandLine`` text is at most ``max_length`` characters,
-        and the final ``create_tellraw`` ``commandLine`` stays within the measured
-        461 B MCBE budget.
+        and the final ``create_tellraw`` ``commandLine`` stays within the configured
+        byte budget.
         """
         if not message:
             return []
@@ -90,7 +84,7 @@ class FlowControlMiddleware:
         Empty content returns ``[]``; the caller decides whether anything still
         must be sent. Each ``commandLine`` content segment is at most
         ``max_length`` characters, and total ``commandLine`` bytes stay within
-        the measured 461 B MCBE budget.
+        the configured byte budget.
         """
         # Validate even empty content so invalid message_id is always rejected
         # before callers decide whether to send zero chunks.

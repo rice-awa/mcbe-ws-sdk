@@ -12,7 +12,7 @@ from mcbe_ws_sdk.errors import ProtocolError, ReassemblyLimitError
 from mcbe_ws_sdk.protocol.minecraft import MinecraftCommand
 from mcbe_ws_sdk.reassembly import ReassemblyCore
 
-from .codec import LIMITS, MANIFEST, decode, dumps, encode, fail
+from .codec import DEFAULT_COMMAND_BYTES, LIMITS, MANIFEST, decode, dumps, encode, fail
 
 if TYPE_CHECKING:
     from mcbe_ws_sdk.gateway.sender import OutboundScheduler, SendPriority
@@ -75,7 +75,8 @@ def fragment(
     message: object, transport_id: str, direction: str, *, overrides: dict[str, int] | None = None
 ) -> list[str]:
     """Plan bounded frames with worst-case index overhead before any send."""
-    cfg = limits(overrides)
+    # Only senders use the conservative default. Receivers accept the wire ceiling.
+    cfg = limits({"command_bytes": DEFAULT_COMMAND_BYTES, **(overrides or {})})
     _transport_id(transport_id, direction)
     # Both scriptevent and tell parse selectors and comparisons before delivery.
     wire = (

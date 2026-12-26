@@ -8,9 +8,13 @@ from mcbe_ws_sdk.config import (
 from mcbe_ws_sdk.errors import ConfigurationError
 
 
-def test_flow_control_default_byte_budget_is_461():
+def test_flow_control_default_byte_budget_is_400():
     s = FlowControlSettings()
-    assert s.command_line_byte_budget == 461
+    assert s.command_line_byte_budget == 400
+
+
+def test_explicit_budget_can_still_use_the_wire_ceiling():
+    assert FlowControlSettings(command_line_byte_budget=461).command_line_byte_budget == 461
 
 
 def test_flow_control_frozen():
@@ -23,7 +27,7 @@ def test_flow_control_frozen():
 
 def test_gateway_settings_default_nested():
     g = GatewaySettings()
-    assert g.flow.command_line_byte_budget == 461
+    assert g.flow.command_line_byte_budget == 400
     assert not hasattr(g, "addon")
     assert g.dispatch.max_pending_requests == 128
 

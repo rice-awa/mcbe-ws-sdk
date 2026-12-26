@@ -161,7 +161,7 @@ async def test_python_producer_streams_large_item_and_empty_stream_once() -> Non
         assert contexts[0].metadata == {"extra": [None, "值"]}
         assert contexts[0].client is peer.endpoint
         assert len(peer.commands) > 1
-        assert all(len(command.encode()) <= 461 for command in peer.commands)
+        assert all(len(command.encode()) <= 400 for command in peer.commands)
         await peer.send("stream_open", f"a.{peer.epoch}.82", method="empty", params={})
         empty_end = await peer.next_message("stream_end")
         assert empty_end["id"] == f"a.{peer.epoch}.82" and empty_end["seq"] == 0
@@ -431,7 +431,7 @@ async def test_real_node_and_python_stream_both_directions_before_producers_fini
         if command.startswith(hello):
             await write({"op": "hello", "frame": command[len(hello) :]})
         elif command.startswith(COMMAND_PREFIX):
-            assert len(command.encode()) <= 461
+            assert len(command.encode()) <= 400
             await write({"op": "frame", "frame": command[len(COMMAND_PREFIX) :]})
 
     async def read_node() -> None:

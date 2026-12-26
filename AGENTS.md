@@ -109,7 +109,7 @@ McbeServer
 - Isolate host state by `(connection_id, event.sender)`. The SDK owns no
   `PlayerSession`; `ConnectionState.player_name` is a deprecated last-speaker
   pointer. `send_payload` is an opaque async callable.
-- The default command-line budget is 461 UTF-8 bytes and may only be lowered.
+- The default command-line budget is 400 UTF-8 bytes; explicit budgets may use up to 461.
   tellraw and framed scriptevents may split; native commands stay atomic and
   reject overflow. Uplink carrier limits are independent.
 - V1 APIs, routes and production assets were removed. Preserve rejection

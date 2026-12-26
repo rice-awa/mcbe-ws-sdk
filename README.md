@@ -125,7 +125,7 @@ has the complete setup. In a multiplayer world, key your per-player state by
   [world command safety](addon/README.md#world-command-safety).
 - **Long text.** Native commands are never split and fail if they exceed the
   byte budget. tellraw and script events can be split to stay within the default
-  461-byte budget.
+  400-byte budget.
 
 ## Development and checks
 

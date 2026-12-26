@@ -120,6 +120,8 @@ def probe_assets() -> None:
     assert "stream/1" in negotiation["features"], negotiation["features"]
     assert STREAM_KINDS.issubset(manifest["fields"]), manifest["fields"].keys()
     limits = manifest["limits"]
+    assert manifest["defaults"]["command_bytes"] == 400
+    assert sdk.FlowControlSettings().command_line_byte_budget == 400
     assert limits["command_bytes"] == 461, limits
     assert all(isinstance(value, int) and value > 0 for value in limits.values()), limits
     streams = manifest["streams"]
