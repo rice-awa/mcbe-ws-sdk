@@ -203,9 +203,9 @@ for the same revision as your Python wheel. If a pack is already installed,
 
 | Version axis | Current value | Meaning |
 | --- | --- | --- |
-| Python SDK | `0.4.4` | Adds opt-in [WSS support](getting-started.md#serve-wss) |
-| npm project | `0.4.3` | Addon build project; private, not an npm release |
-| Pack header and modules | `1.1.3` | Behavior/resource pack deployment version |
+| Python SDK | `0.4.5` | Defaults to 400 UTF-8 bytes per outbound command |
+| npm project | `0.4.5` | Addon build project; private, not an npm release |
+| Pack header and modules | `1.1.4` | Behavior/resource pack deployment version |
 | Wire protocol | `MCBEWS/2` | Message and negotiation contract |
 | Script API dependencies | server `2.8.0`, server-ui `2.1.0` | Game-provided APIs |
 | Gametest | pack `1.0.0-beta`; npm `1.0.0-beta.1.26.30-stable` | Engine module declaration and matching development package |
@@ -216,16 +216,17 @@ pre-release suffix. Keep the Python and addon artifacts of one release
 together. Upgrading a Script API dependency does not change the wire protocol
 and does not decide the SDK version.
 
-If you're already on pack `1.1.3`, you can upgrade from SDK `0.4.3` to
-`0.4.4` without replacing it. TLS changes the Python listener only.
+Pack `1.1.3` can receive the shorter commands sent by SDK `0.4.5`. You can keep
+it when upgrading the Python host. Pack `1.1.4` also uses the new default in
+the TypeScript downlink helpers.
 
 <a name="replace-addon"></a>
 
 ## Replace the installed addon
 
 If MCBE-WS-SDK is not installed, skip to the [first-time setup](getting-started.md#world-setup).
-To get the uplink fix, replace the addon with version `1.1.3` or rebuild your
-custom addon with SDK `0.4.3`. Updating Python alone leaves the old `tell`
+For packs older than `1.1.3`, upgrade to `1.1.4` or rebuild your custom addon
+with SDK `0.4.5` to pick up the uplink fix. Updating Python alone leaves the old `tell`
 sender in the game. Default, base and custom builds that use the repository manifests
 still share the same identity and version within a release. [Minecraft
 ignores imports with the same pack UUID and an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
