@@ -29,7 +29,7 @@ class ConnectionHook(Protocol):
     """Lifecycle + protocol hooks the host injects into the gateway."""
 
     async def on_connected(self, state: ConnectionState) -> None:
-        """Fired once after MCBEWS/2 negotiation reaches READY_V2."""
+        """Fired once when the configured policy admits native business."""
         ...
 
     async def on_disconnected(self, state: ConnectionState) -> None:

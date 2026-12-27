@@ -20,6 +20,8 @@ class WsEventType(Enum):
 
     CONNECTED = "connected"
     DISCONNECTED = "disconnected"
+    V2_READY = "v2_ready"
+    V2_UNAVAILABLE = "v2_unavailable"
     PLAYER_MESSAGE = "player_message"
     COMMAND_RESPONSE = "command_response"
     ERROR = "error"

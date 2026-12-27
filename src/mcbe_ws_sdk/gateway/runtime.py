@@ -69,6 +69,14 @@ class ConnectionRuntime:
             max_concurrent=1,
             name="events",
         )
+        # A blocked raw-frame observer must not suppress CONNECTED. Reserve
+        # space for the initial CONNECTED / V2_READY pair even on tiny queues.
+        self.lifecycle = BusinessDispatcher(
+            connection_id=connection_id,
+            max_queue=max(2, dispatch.event_queue_maxsize),
+            max_concurrent=1,
+            name="lifecycle",
+        )
         self.requests = RequestTable(
             max_pending=dispatch.max_pending_requests,
             name=f"commands:{connection_id}",
@@ -192,6 +200,7 @@ class ConnectionRuntime:
         failed = self.requests.close(lambda request_id: RequestClosedError(request_id, reason))
         await self.business.close()
         await self.events.close()
+        await self.lifecycle.close()
         await self.scheduler.close(SendClosedError(reason))
         if self.diagnostics is not None:
             await self.diagnostics.close()

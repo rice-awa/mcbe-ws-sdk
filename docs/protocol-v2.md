@@ -1,6 +1,6 @@
 # MCBEWS/2 protocol
 
-The current SDK and companion addon use **V2 (MCBEWS/2)**. A connection
+The current SDK and companion addon use **V2 (MCBEWS/2)**. By default, a connection
 completes protocol negotiation before any business message is processed.
 Business frames that arrive before the connection is ready are dropped, not
 buffered for replay.
@@ -22,6 +22,8 @@ Three terms come up repeatedly below:
   finished or rejected, so the receiver can recognize and ignore late duplicates.
 
 ## Connection setup
+
+This describes the default `required` policy. See [native events](native-events.md) for `disabled` and `optional`.
 
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
@@ -238,7 +240,7 @@ on both sides take a JSON object as their parameters. A non-object request gets
 `INVALID_PARAMS`; a non-object notification is dropped.
 
 `bridge.ready(connection_id)` waits for negotiation to finish and returns the
-negotiated connection (version, features and endpoint). Hooks already run after
+negotiated connection (version, features and endpoint). Under `required`, hooks already run after
 `READY_V2`, so they normally do not need it.
 
 The lower-level pieces remain available: `profiles.mcbews_v2.codec` for

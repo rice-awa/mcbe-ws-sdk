@@ -235,7 +235,7 @@ unknown capabilities, invalid parameters and handler failures to
 | Ordinary chat gets no reply | This is expected. Examples answer only trimmed messages that start with ASCII `!`. |
 | Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 400-byte empirical budget. Native commands are never split and fail if they exceed it. |
 
-When negotiation fails, the WebSocket closes with code `1008` and a short reason
+With the default `required` policy, a failed negotiation means the WebSocket closes with code `1008` and a short reason
 token of at most 123 UTF-8 bytes. See [diagnostics](diagnostics.md) for
 connection and transport errors.
 

@@ -6,6 +6,36 @@
 
 查看[原生事件数据包模板](native-event-packets.zh.md)，对照 16 种实测事件的完整 JSON 消息。
 
+## 选择何时开始接收原生事件
+
+如果只想监听原生事件，不需要附加包，可以在启动前配置：
+
+```python
+from mcbe_ws_sdk import GatewaySettings, McbeServer
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"))
+```
+
+| `v2_policy` | `on_connected` 触发时机 | 协商或续租失败时 |
+| --- | --- | --- |
+| `required`（默认） | V2 就绪后 | 停止接收新业务，以 `1008` 关闭连接 |
+| `disabled` | 发完握手和 `PlayerMessage` 订阅后 | 不发送 V2 流量 |
+| `optional` | 与 `disabled` 相同，后台协商 V2 | 保留原生订阅和等待回复的原生命令 |
+
+`state.ready` 表示可以接收原生业务。用 `server.v2.connection(state.id)` 查询当前端点，
+没有端点时，`request`、`notify` 和 `stream` 会立即抛出 `RequestClosedError`。
+要观察会话变化，请在启动前通过 `server.manager.event_bus` 订阅事件：
+`WsEventType.V2_READY` 传入 `(state, epoch)`，`V2_UNAVAILABLE` 传入
+`(state, epoch, reason)`，协商失败时 `epoch` 为 `None`。
+
+在 `optional` 模式下，需要重试时调用 `endpoint = await server.retry_v2(state.id)`。
+并发调用共用一次协商；已有活动会话时直接返回当前端点。SDK 不会自动重试，也不会再次调用 `on_connected`。
+
+连接 ID 只标识传输。每次代次变更后，宿主都要重新确认目标世界和授权，再通过该端点执行业务。
+把依赖世界的操作绑定到已授权的端点，旧端点关闭后就无法把请求发往下一代。
+没有活动世界时，原生命令可能失败，SDK 保留原始错误，不会重放命令。
+传输已断开时，请用 `/wsserver` 重连并重新注册监听器。
+
 ## 连接内订阅
 
 请在 `on_connected` 等由 SDK 托管的回调中注册观察者和拦截器：

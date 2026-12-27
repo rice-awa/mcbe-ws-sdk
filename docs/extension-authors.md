@@ -146,8 +146,9 @@ async with stream:
         print(item)
 ```
 
-You only need `ready()` when the work starts outside a hook, because hooks
-already run after `READY_V2`.
+With `required`, hooks run after `READY_V2`. With `optional`, a native hook can
+run before V2 is available. For work tied to a world, authorize and call the
+specific endpoint for that epoch. See [native events](native-events.md).
 
 When the remote side returns a protocol error, the call raises `RemoteCallError`
 with the `code`, a message and any supplied `data`. A transport failure, timeout

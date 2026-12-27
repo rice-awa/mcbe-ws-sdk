@@ -89,6 +89,10 @@ class ConnectionState:
     callables so the gateway never imports ``websockets`` itself: the facade or
     a host transport adapter sets ``send_payload``. ``response_queue`` is the
     inbound message stream the response sender drains.
+
+    ``ready`` means the configured policy accepts business now. ``published``
+    records whether the connection was announced, even during shutdown.
+    ``v2_epoch`` identifies the current addon session, or is ``None``.
     """
 
     id: UUID = field(default_factory=uuid4)
@@ -110,6 +114,8 @@ class ConnectionState:
     # close log can summarise them without replaying anything.
     admission_state: str = field(default="WS_TRANSPORT_CONNECTED", kw_only=True, repr=False)
     ready: bool = field(default=False, kw_only=True)
+    published: bool = field(default=False, init=False)
+    v2_epoch: str | None = field(default=None, init=False)
     pre_ready_dropped: int = field(default=0, kw_only=True)
 
     _response_traces: deque[tuple[object, TraceContext]] = field(
@@ -201,8 +207,8 @@ class ConnectionManager:
     async def drop_connection(self, connection_id: UUID, *, notify: bool | None = None) -> None:
         """Cancel the sender, release the runtime, drop, emit DISCONNECTED.
 
-        ``notify=None`` emits ``DISCONNECTED`` only for a connection that reached
-        ``READY_V2``. A connection rejected during admission has no paired
+        ``notify=None`` emits ``DISCONNECTED`` only for a connection that was
+        published. A connection rejected during admission has no paired
         ``CONNECTED`` event and must not produce a business ``DISCONNECTED``.
         Remove the connection from routing immediately. Concurrent callers await
         the same cleanup, which continues even if a caller is cancelled.
@@ -213,7 +219,8 @@ class ConnectionManager:
             if state is None:
                 return
             if notify is None:
-                notify = state.ready
+                notify = state.published or state.ready
+            state.ready = False
             task = asyncio.create_task(
                 self._drop_connection(state, notify=notify),
                 name=f"connection-drop:{connection_id}",

@@ -36,6 +36,8 @@ SDK 负责传输、协议协商、待回复的请求、任务生命周期、处�
 
 ## 连接状态机
 
+以下描述默认的 `required` 策略。纯原生和可选 V2 模式见[原生事件](native-events.md)。
+
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
                               └────────→ REJECTED ────────→ CLOSED
@@ -45,8 +47,9 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 - 处于 `NEGOTIATING` 时，服务端只接受协商帧、必要的控制帧，以及能对应到待回复请求的原生
   `commandResponse` / `error`。业务帧会被丢弃并计数，不会排队等到以后重放。
 - 只有进入 `READY_V2`，服务端才会发布业务 `CONNECTED` 事件、调用 `on_connected`，并开始路由玩家消息。
-- 协商超时、协商帧格式错误、协商容量已满、确认失败或会话失效，都会让连接进入 `REJECTED`，
+- 协商超时、协商帧格式错误、协商容量已满或确认失败，都会让连接进入 `REJECTED`，
   接着进入 `CLOSING` / `CLOSED`。关闭码是 `1008`，关闭原因是长度有上限的简短标识。
+- 续租失败后立即停止接收新业务，以 `1008`（`SESSION_INVALID`）关闭连接。
 - 被拒绝的连接不会产生成对的业务 `on_connected` / `on_disconnected`，
   但传输诊断仍会记录这次尝试。
 - 迟到或已过期的代次（一次协商成功后建立的会话标识）无法让已关闭的连接重新生效。
@@ -59,7 +62,7 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
 ## 托管调度
 
 初始化时，SDK 会先完成传输握手和必要的订阅，再根据协商结果继续。
-连接进入 `READY_V2` 后，读取循环会先对收到的帧分类，并把命令回复、协商帧和保留的载体帧各自对应起来，
+连接按所选策略就绪后，读取循环会先对收到的帧分类，并把命令回复、协商帧和保留的载体帧各自对应起来，
 然后才把业务回调加入队列。
 
 同一玩家的聊天消息，在依次经过拦截器和钩子时保持先进先出；不同玩家之间可以并发推进。

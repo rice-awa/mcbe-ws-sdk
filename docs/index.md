@@ -5,7 +5,7 @@ you can handle player messages, run game commands, call addon capabilities and
 receive streams, without tracking packet fragments or keeping your own table of
 pending requests.
 
-The SDK and the addon talk over **V2 (MCBEWS/2)**. Every connection negotiates
+The SDK and the addon talk over **V2 (MCBEWS/2)**. By default, each connection negotiates
 the protocol first, and your code only sees business messages after that
 succeeds. The protocol version and the SDK package version are numbered
 independently.

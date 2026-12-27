@@ -134,7 +134,8 @@ async with stream:
         print(item)
 ```
 
-只有在钩子之外启动的任务才需要 `ready()`，因为钩子本身已经运行在 `READY_V2` 之后。
+`required` 模式下，钩子运行在 `READY_V2` 之后。`optional` 模式下，原生钩子可能先于 V2 就绪。
+依赖世界的操作应针对当前代次的端点授权并调用，详见[原生事件](native-events.md)。
 
 远端返回协议错误时，调用会抛出 `RemoteCallError`，包含 `code`、错误说明和远端提供的
 `data`（如有）。传输故障、超时和取消也会结束调用。`notify()` 成功只表示本地发送完成，

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import json
 import re
 import sys
@@ -14,6 +15,7 @@ from threading import Thread
 
 from mcbe_ws_sdk import (
     ConnectionState,
+    GatewaySettings,
     McbeServer,
     MinecraftCommandResponse,
     MinecraftErrorFrame,
@@ -327,25 +329,6 @@ class Session:
             print("Type status for progress or q to quit.")
 
 
-class NativeProbeServer(McbeServer):
-    """Skip only the V2 admission task for this local transport experiment."""
-
-    async def _admit(self, state, websocket):
-        # The SDK has already sent the Bedrock handshake and subscribed to PlayerMessage.
-        # Keep the regular reader, observation lanes and disconnect cleanup intact.
-        state.admission_state = "NATIVE_PROBE"
-        state.ready = True
-        await self._emit_event(state, WsEventType.CONNECTED, state)
-        await self._invoke_hook(
-            state,
-            self._hook.on_connected,
-            state,
-            lane="connection",
-            label="on_connected",
-            log_event="hook_on_connected_failed",
-        )
-
-
 class Probe(NoOpHook):
     """Observe SDK subscriptions without intercepting game traffic."""
 
@@ -354,8 +337,8 @@ class Probe(NoOpHook):
         self.sessions = {}
 
     def server(self):
-        server_type = NativeProbeServer if self.args.native_only else McbeServer
-        server = server_type(hook=self)
+        settings = GatewaySettings(v2_policy="disabled" if self.args.native_only else "required")
+        server = McbeServer(settings=settings, hook=self)
         bus = server.manager.event_bus
         # Keep outgoing IDs and replies on the same ordered observation lane.
         bus.subscribe(WsEventType.RAW_OUTBOUND, self.outbound)
@@ -454,17 +437,29 @@ async def run(args):
         if args.native_only
         else "waiting for V2 negotiation"
     )
-    print(f"In game, enter /wsserver {host}:{args.port} ({mode}).")
-    print("Type phase NAME to mark the timeline, e.g. phase menu.")
-    if "unknown" in (args.game_version, args.platform):
-        print("Use --game-version and --platform to record the test environment.")
-    if sys.stdin.isatty():
-        Thread(target=console, daemon=True).start()
+
+    def on_listening(port):
+        if args.port and port != args.port:
+            print(f"Port {args.port} is already in use. Using port {port} instead.")
+        print(f"In game, enter /wsserver {host}:{port} ({mode}).", flush=True)
+        print("Type phase NAME to mark the timeline, e.g. phase menu.")
+        if "unknown" in (args.game_version, args.platform):
+            print("Use --game-version and --platform to record the test environment.")
+        if sys.stdin.isatty():
+            Thread(target=console, daemon=True).start()
+
     async with asyncio.TaskGroup() as tasks:
         ui = tasks.create_task(interact())
         writer = tasks.create_task(checkpoint())
         try:
-            await server.run_lifetime(args.host, args.port)
+            try:
+                await server.run_lifetime(args.host, args.port, on_listening=on_listening)
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE or args.port == 0:
+                    raise
+                # McbeServer is single-use even after a failed bind.
+                server = probe.server()
+                await server.run_lifetime(args.host, 0, on_listening=on_listening)
         finally:
             ui.cancel()
             writer.cancel()

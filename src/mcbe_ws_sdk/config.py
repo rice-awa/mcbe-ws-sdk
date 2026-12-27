@@ -12,6 +12,7 @@ from math import isfinite
 from numbers import Real
 from ssl import SSLContext
 from types import MappingProxyType
+from typing import Literal
 
 from mcbe_ws_sdk.errors import ConfigurationError
 from mcbe_ws_sdk.profiles.mcbews_v2.codec import DEFAULT_COMMAND_BYTES, LIMITS
@@ -184,7 +185,18 @@ class SendSchedulerSettings:
 
 @dataclass(frozen=True, slots=True)
 class GatewaySettings:
+    """Choose admission before connecting with ``v2_policy``.
+
+    ``required`` waits for the addon. ``disabled`` uses only native Bedrock
+    traffic. ``optional`` admits native traffic while V2 negotiates separately.
+    """
+
     flow: FlowControlSettings = field(default_factory=FlowControlSettings)
     websocket: WebsocketTransportConfig = field(default_factory=WebsocketTransportConfig)
     dispatch: DispatchSettings = field(default_factory=DispatchSettings)
     send: SendSchedulerSettings = field(default_factory=SendSchedulerSettings)
+    v2_policy: Literal["required", "disabled", "optional"] = "required"
+
+    def __post_init__(self) -> None:
+        if self.v2_policy not in ("required", "disabled", "optional"):
+            raise ConfigurationError("gateway.v2_policy must be required, disabled or optional")

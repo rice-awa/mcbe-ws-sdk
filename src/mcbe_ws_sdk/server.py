@@ -6,15 +6,13 @@ LLM worker and no provider selection. All of that is injected through
 :class:`~mcbe_ws_sdk.gateway.hook.ConnectionHook` and
 :class:`~mcbe_ws_sdk.gateway.sink.ResponseSink`.
 
-Connections negotiate the protocol before business processing::
+The default ``required`` policy negotiates before business processing::
 
     WS_TRANSPORT_CONNECTED -> NEGOTIATING -> READY_V2 -> CLOSING -> CLOSED
                                   \\-> REJECTED ------------------> CLOSED
 
-The reader starts as soon as the handshake and subscribe frames are sent, then
-negotiation runs concurrently. Frames that need a business handler are dropped
-until ``READY_V2``; they are never buffered for replay. A failed negotiation
-sends a best-effort reject notice and closes the transport with code 1008.
+With ``disabled`` or ``optional``, native business starts after handshake and
+subscription. Only ``optional`` negotiates an independent addon session.
 """
 
 from __future__ import annotations
@@ -22,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
@@ -54,7 +51,7 @@ from mcbe_ws_sdk.gateway.runtime import ConnectionRuntime
 from mcbe_ws_sdk.gateway.sender import SendPriority
 from mcbe_ws_sdk.gateway.sink import DefaultResponseSink, ResponseSink
 from mcbe_ws_sdk.profiles.mcbews_v2.codec import MANIFEST
-from mcbe_ws_sdk.profiles.mcbews_v2.runtime import NegotiatedConnection, NegotiationError, V2Bridge
+from mcbe_ws_sdk.profiles.mcbews_v2.runtime import NegotiationError, V2Bridge, V2Endpoint
 from mcbe_ws_sdk.profiles.mcbews_v2.transport import downstream_metadata
 from mcbe_ws_sdk.protocol.minecraft import (
     MinecraftCommand,
@@ -100,6 +97,7 @@ class McbeServer:
 
     WS_TRANSPORT_CONNECTED = "WS_TRANSPORT_CONNECTED"
     NEGOTIATING = "NEGOTIATING"
+    READY_NATIVE = "READY_NATIVE"
     READY_V2 = "READY_V2"
     REJECTED = "REJECTED"
     CLOSING = "CLOSING"
@@ -126,7 +124,7 @@ class McbeServer:
         self._handler = MinecraftProtocolHandler(self._registry, surface=surface)
 
         self._v2 = v2 if v2 is not None else V2Bridge()
-        self._v2.set_session_invalid_handler(self._on_session_invalid)
+        self._v2._on_retired = self._on_session_invalid
 
         self._manager = ConnectionManager(
             sink=self._sink,
@@ -134,6 +132,7 @@ class McbeServer:
             response_queue_maxsize=self._settings.websocket.response_queue_maxsize,
         )
 
+        self._admissions: dict[UUID, asyncio.Task[V2Endpoint | None]] = {}
         self._transports: dict[UUID, ServerConnection] = {}
         self._stopped = asyncio.Event()
         self._lifetime_started = False
@@ -166,6 +165,8 @@ class McbeServer:
         self,
         host: str | None = None,
         port: int | None = None,
+        *,
+        on_listening: Callable[[int], None] | None = None,
     ) -> None:
         """Bind a WebSocket server and serve until :meth:`stop` / cancellation.
 
@@ -174,6 +175,9 @@ class McbeServer:
         requires TLS. Blocks on an internal event so an explicit ``stop()`` returns
         cleanly; the outer task being cancelled also unwinds into
         :meth:`_graceful_shutdown`.
+
+        ``on_listening`` receives the first socket's bound port after startup.
+        Use it to discover the assigned port when requesting port zero.
         """
         if self._lifetime_started:
             raise ServerLifecycleError("McbeServer is single-use")
@@ -195,6 +199,8 @@ class McbeServer:
                 ssl=transport.ssl_context,
             ) as server:
                 self._server = server
+                if on_listening is not None:
+                    on_listening(server.sockets[0].getsockname()[1])
                 logger.info(
                     "server_listening",
                     host=serve_host,
@@ -229,7 +235,6 @@ class McbeServer:
         )
         self._install_tracking(state, raw_send)
         self._transports[state.id] = websocket
-        admission: asyncio.Task[None] | None = None
 
         try:
             assert state.send_payload is not None
@@ -250,57 +255,43 @@ class McbeServer:
                 connection_id=str(state.id),
                 events=list(self._handler.SUBSCRIBED_EVENTS),
             )
-            state.admission_state = self.NEGOTIATING
-            logger.info(
-                "admission_started",
-                connection_id=str(state.id),
-                protocol=MANIFEST["protocol"],
-                stage="negotiating",
-            )
-            admission = asyncio.create_task(
-                self._admit(state, websocket),
-                name=f"admission:{state.id}",
-            )
+            if self.settings.v2_policy == "required":
+                state.admission_state = self.NEGOTIATING
+            else:
+                await self._publish(state, self.READY_NATIVE)
+            if self.settings.v2_policy != "disabled":
+                self._start_admission(state, websocket)
             async for raw in websocket:
                 await self._handle_raw(state, raw)
-        except websockets.ConnectionClosed as exc:
-            logger.info(
-                "connection_closed",
-                connection_id=str(state.id),
-                code=getattr(exc, "code", None),
-                reason=getattr(exc, "reason", None),
-                initiator="peer",
-            )
+        except websockets.ConnectionClosed:
+            pass  # Normal and exceptional closes share the transport log below.
         except Exception:
             logger.exception("connection_error", connection_id=str(state.id))
         finally:
-            await self._teardown(state, websocket, admission)
+            await self._teardown(state, websocket)
 
     async def _teardown(
         self,
         state: ConnectionState,
         websocket: ServerConnection,
-        admission: asyncio.Task[None] | None,
     ) -> None:
+        state.ready = False
+        epoch, state.v2_epoch = state.v2_epoch, None
+        stage = state.admission_state
+        rejected = stage in (self.REJECTED, self.CLOSING)
+        state.admission_state = self.CLOSING
+        admission = self._admissions.pop(state.id, None)
         if state.pre_ready_dropped:
             logger.info(
                 "pre_ready_frames_dropped",
                 connection_id=str(state.id),
                 dropped=state.pre_ready_dropped,
-                admission_state=state.admission_state,
+                admission_state=stage,
             )
         if admission is not None:
-            if not admission.done():
-                if state.admission_state in (self.REJECTED, self.CLOSING):
-                    # Let the reject notice and close finish before teardown
-                    # releases the transport.
-                    with suppress(Exception):
-                        async with asyncio.timeout(1.5):
-                            await asyncio.shield(admission)
-                else:
-                    admission.cancel()
-            with suppress(asyncio.CancelledError):
-                await admission
+            if not rejected:
+                admission.cancel()
+            await asyncio.gather(admission, return_exceptions=True)
         try:
             await self._v2.close_connection(state.id)
         except Exception:
@@ -310,18 +301,19 @@ class McbeServer:
             await self._manager.drop_connection(state.id)
         except Exception:
             logger.exception("drop_connection_failed", connection_id=str(state.id))
-        if state.ready:
+        if state.published:
             try:
                 await self._hook.on_disconnected(state)
             except Exception:
                 logger.exception("hook_on_disconnected_failed", connection_id=str(state.id))
+        initiator = "policy" if rejected else "transport"
         logger.info(
             "transport_closed",
             connection_id=str(state.id),
-            admission_state=state.admission_state,
+            admission_state=stage,
             code=getattr(websocket, "close_code", None),
-            reason=getattr(websocket, "close_reason", None),
-            initiator="unknown",
+            epoch=epoch,
+            initiator="local_stop" if self._stopped.is_set() else initiator,
         )
         state.admission_state = self.CLOSED
 
@@ -363,49 +355,80 @@ class McbeServer:
 
         return send_hello
 
-    async def _admit(self, state: ConnectionState, websocket: ServerConnection) -> None:
-        """Run one bounded V2 negotiation and publish readiness exactly once."""
+    def _start_admission(
+        self, state: ConnectionState, websocket: ServerConnection
+    ) -> asyncio.Task[V2Endpoint | None]:
+        task = asyncio.create_task(self._admit(state, websocket), name=f"admission:{state.id}")
+        # Initial discovery runs in the background; explicit retries also
+        # await this same task and receive its original failure.
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        self._admissions[state.id] = task
+        return task
+
+    async def retry_v2(self, connection_id: UUID) -> V2Endpoint:
+        """Join or start one optional negotiation on a live native connection.
+
+        Returns the current endpoint if already available. Reconfirm world
+        identity and authorization before using the returned endpoint.
+
+        Raises:
+            RequestClosedError: The connection is unavailable or not optional.
+            NegotiationError: The peer did not complete negotiation.
+        """
+        state = self.manager.get_connection(connection_id)
+        if self.settings.v2_policy != "optional" or state is None or not state.ready:
+            raise RequestClosedError(reason="retry requires a live optional connection")
+        task = self._admissions[connection_id]
+        if task.done() and self.v2.connection(connection_id) is None:
+            task = self._start_admission(state, self._transports[connection_id])
+        try:
+            result = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise RequestClosedError() from None
+            raise
+        if result is None or self.v2.connection(connection_id) is not result:
+            raise RequestClosedError(reason="v2 session closed")
+        return result
+
+    async def _admit(self, state: ConnectionState, websocket: ServerConnection) -> V2Endpoint:
+        logger.info(
+            "admission_started",
+            connection_id=str(state.id),
+            protocol=MANIFEST["protocol"],
+            stage="negotiating",
+        )
         try:
             self._v2.start(state, self._hello_sender(state))
-            selection: NegotiatedConnection = await self._v2.ready(state.id)
-        except asyncio.CancelledError:
-            raise
+            selection = await self._v2.ready(state.id)
+            if selection.endpoint is None:
+                raise NegotiationError("UNSUPPORTED_PROTOCOL")
         except RequestClosedError:
-            # The transport closed before admission settled; teardown owns it.
-            return
-        except NegotiationError as exc:
-            await self._reject(state, websocket, exc.reason)
-            return
-        except Exception:
-            logger.exception(
-                "admission_failed",
-                connection_id=str(state.id),
-                protocol=MANIFEST["protocol"],
-                stage="negotiating",
-                reason="INVALID_NEGOTIATION",
-            )
-            await self._reject(state, websocket, "INVALID_NEGOTIATION")
-            return
+            raise
+        except Exception as exc:
+            reason = exc.reason if isinstance(exc, NegotiationError) else "INVALID_NEGOTIATION"
+            await self._reject(state, websocket, reason)
+            raise
 
-        if selection.endpoint is None:
-            await self._reject(state, websocket, "UNSUPPORTED_PROTOCOL")
-            return
-        if state.admission_state != self.NEGOTIATING:
-            return
-
-        state.ready = True
-        state.admission_state = self.READY_V2
+        state.v2_epoch = selection.endpoint.epoch
         logger.info(
             "admission_ready",
             connection_id=str(state.id),
             protocol=selection.version,
             stage="ready",
-            epoch=selection.endpoint.epoch,
+            epoch=state.v2_epoch,
             features=sorted(selection.features),
         )
-        # CONNECTED and the host callback are paired, and both run on the
-        # business lane so the reader keeps draining inbound frames.
-        await self._emit_event(state, WsEventType.CONNECTED, state)
+        if not state.published:
+            await self._publish(state, self.READY_V2)
+        self._lifecycle_event(state, WsEventType.V2_READY, state.v2_epoch)
+        return selection.endpoint
+
+    async def _publish(self, state: ConnectionState, stage: str) -> None:
+        state.ready = state.published = True
+        state.admission_state = stage
+        # Both callbacks run off the reader so they can wait for replies.
+        self._lifecycle_event(state, WsEventType.CONNECTED)
         await self._invoke_hook(
             state,
             self._hook.on_connected,
@@ -421,10 +444,7 @@ class McbeServer:
         websocket: ServerConnection,
         reason: str,
     ) -> None:
-        """Classify a terminal admission failure, notice, then close."""
-        if state.admission_state in (self.REJECTED, self.CLOSING, self.CLOSED):
-            return
-        state.admission_state = self.REJECTED
+        """Only required negotiation failures revoke the transport."""
         logger.warning(
             "admission_rejected",
             connection_id=str(state.id),
@@ -432,7 +452,18 @@ class McbeServer:
             stage="negotiating",
             reason=reason,
             pre_ready_dropped=state.pre_ready_dropped,
+            category="addon.v2.negotiation",
         )
+        if self.settings.v2_policy == "optional":
+            self._lifecycle_event(state, WsEventType.V2_UNAVAILABLE, None, reason)
+            return
+        state.admission_state = self.REJECTED
+        await self._close_policy(state, websocket, reason)
+
+    async def _close_policy(
+        self, state: ConnectionState, websocket: ServerConnection, reason: str
+    ) -> None:
+        state.ready = False
         await self._send_reject_notice(state, reason)
         state.admission_state = self.CLOSING
         try:
@@ -467,20 +498,39 @@ class McbeServer:
                 reason=reason,
             )
 
-    async def _on_session_invalid(self, connection_id: UUID) -> None:
-        """Revoke admission after a lease failure and close the transport."""
+    def _on_session_invalid(self, connection_id: UUID, endpoint: V2Endpoint, failure: str) -> None:
         state = self._manager.get_connection(connection_id)
-        websocket = self._transports.get(connection_id)
-        if state is None or websocket is None or state.admission_state != self.READY_V2:
+        if state is None or not state.ready or state.v2_epoch != endpoint.epoch:
             return
+        state.v2_epoch = None
         logger.warning(
             "session_invalid",
             connection_id=str(connection_id),
-            protocol=MANIFEST["protocol"],
-            stage="ready",
+            epoch=endpoint.epoch,
+            stage="local_close" if failure == "local_close" else "renewal",
+            code=_CLOSE_CODE if self.settings.v2_policy == "required" else None,
+            category="addon.v2.negotiation",
+            cause=failure,
             reason="SESSION_INVALID",
         )
-        await self._reject(state, websocket, "SESSION_INVALID")
+        self._lifecycle_event(state, WsEventType.V2_UNAVAILABLE, endpoint.epoch, failure)
+        if self.settings.v2_policy == "required":
+            state.ready = False
+            state.admission_state = self.CLOSING
+            # Revoke synchronously. Teardown joins the bounded policy close
+            # even when the peer disconnects during the reject notice.
+            self._admissions[connection_id] = asyncio.create_task(
+                self._close_policy(state, self._transports[connection_id], "SESSION_INVALID"),
+                name=f"policy-close:{connection_id}",
+            )
+
+    def _lifecycle_event(self, state: ConnectionState, event: WsEventType, *args: Any) -> None:
+        bus = self._manager.event_bus
+        if bus.handler_count(event):
+            assert state.runtime is not None
+            state.runtime.lifecycle.submit(
+                lambda: bus.emit(event, state, *args), lane="lifecycle", label=event.value
+            )
 
     # -- outbound helpers -------------------------------------------------------
 
@@ -627,6 +677,8 @@ class McbeServer:
 
     async def _route_raw(self, state: ConnectionState, raw: str | bytes, data: object) -> None:
         """Route one inbound WS frame; business paths require ``state.ready``."""
+        if not state.ready and state.admission_state != self.NEGOTIATING:
+            return
         if state.ready:
             await self._emit_event(state, WsEventType.RAW_INBOUND, state, raw)
 
@@ -707,7 +759,8 @@ class McbeServer:
 
         message = event.message
         if message.startswith(f"{self._v2.negotiation_prefix}|"):
-            self._v2.receive_negotiation(state, event.sender, message)
+            if self.settings.v2_policy != "disabled":
+                self._v2.receive_negotiation(state, event.sender, message)
             return
 
         if message.startswith(_V2_FRAME_PREFIX):
@@ -720,7 +773,7 @@ class McbeServer:
                         connection_id=str(state.id),
                         sender=event.sender,
                     )
-            else:
+            elif not state.ready:
                 state.pre_ready_dropped += 1
             return
 

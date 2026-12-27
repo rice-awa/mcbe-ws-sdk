@@ -5,7 +5,10 @@ Private names (`_*`) are filtered out. Prefer the public re-exports on
 [`mcbe_ws_sdk`][mcbe_ws_sdk] when writing host code.
 
 `McbeServer` is the only public server entry. `server.v2` exposes the
-`V2Bridge` for capabilities, notifications and streams. See
+`V2Bridge` for capabilities, notifications and streams. `GatewaySettings.v2_policy`
+controls admission. In `optional` mode, `await server.retry_v2(state.id)` joins
+or starts one attempt and returns its endpoint. See [native events](native-events.md)
+for event signatures and world authorization, and
 [getting started](getting-started.md), [extension authors](extension-authors.md)
 and [protocol](protocol-v2.md).
 

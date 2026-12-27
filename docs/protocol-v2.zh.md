@@ -1,7 +1,7 @@
 # MCBEWS/2 协议
 
 当前 SDK 与配套附加包使用 **V2 协议（MCBEWS/2）**。
-连接要先完成协议协商，之后才会处理业务消息；连接就绪之前收到的业务帧会被丢弃，不会缓存后再重放。
+默认情况下，连接要先完成协议协商，之后才会处理业务消息；连接就绪之前收到的业务帧会被丢弃，不会缓存后再重放。
 
 安装包内的 `profiles/mcbews_v2/manifest.json` 与 `vectors.json` 是标识、字段规则、
 错误、限制和协商帧的权威来源。本页负责解释协议，不会覆盖清单。
@@ -17,6 +17,8 @@ MCBEWS/2 借鉴了 JSON-RPC 的请求/响应形态，但与 JSON-RPC 并不兼�
   接收方据此识别并忽略迟到的重复帧。
 
 ## 连接建立
+
+以下描述默认的 `required` 策略。纯原生和可选 V2 模式见[原生事件](native-events.md)。
 
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
@@ -205,7 +207,7 @@ stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
 参数不是对象时，请求会收到 `INVALID_PARAMS`，通知则会被丢弃。
 
 `bridge.ready(connection_id)` 会等待协议协商完成，并返回协商得到的连接（版本、功能和端点）。
-钩子本来就运行在 `READY_V2` 之后，所以通常不需要再调用它。
+在 `required` 模式下，钩子运行在 `READY_V2` 之后，所以通常不需要再调用它。
 
 底层的部件仍然可以直接使用：`profiles.mcbews_v2.codec` 负责编码和解码，
 `transport` 负责分片、下行载荷和 `ReassemblyPool`。附加包里对应的模块是

@@ -7,7 +7,7 @@ python tools/probe_native_events.py --list --batch 1
 python tools/probe_native_events.py --host 127.0.0.1 --guided --batch 1
 ```
 
-On the same machine, enter `/wsserver 127.0.0.1:8080` in the game. For another device, omit `--host` (binds all interfaces) and use the computer's LAN address. Supply `--game-version` and `--platform` to identify the run.
+Use the `/wsserver` command printed at startup. If port 8080 or your chosen `--port` is busy, the probe automatically switches to a free port and prints the new number. For another device, omit `--host` (binds all interfaces) and use the computer's LAN address. Supply `--game-version` and `--platform` to identify the run.
 
 ## Record an action
 

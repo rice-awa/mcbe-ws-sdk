@@ -11,14 +11,22 @@
 | --- | --- | --- |
 | Python 入口 | `McbeServerFacade`；部分开发版本还提供 `McbeServer` | 只保留 `McbeServer` |
 | 调度 | `legacy` 串行回调或 `reliable` 队列 | 始终使用 SDK 托管的队列 |
-| 协议 | 默认 MCBEWS/1，显式启用 MCBEWS/2 | 当前使用 V2（MCBEWS/2），业务在协商后运行 |
-| 协议协商 | 探测完成前业务仍可运行 | 必须 `READY_V2` 后才执行业务 |
+| 协议 | 默认 MCBEWS/1，显式启用 MCBEWS/2 | 当前使用 V2（MCBEWS/2），默认在协商后运行业务 |
+| 协议协商 | 探测完成前业务仍可运行 | 默认在 `READY_V2` 后执行业务 |
 | 回退 | 旧附加包继续使用已知 v1 方法 | 不回退到 MCBEWS/1 |
 | 附加包路由 | `mcbews:bridge_req`、`mcbews:text_resp`、UI/会话路由 | 只识别 `mcbews:negotiate_v2`、`mcbews:packet_v2` |
 | 宿主业务 DTO | SDK 自带 UI 聊天、会话、审批、文本响应 | 已删除；改为宿主自己的 V2 方法 |
 | 流式 | 在 v2 路径上协商 `stream/1` | 唯一路径上的 `stream/1` |
 
 ## 连接就绪时机
+
+现有宿主（包括 `McbeServer(v2=None)`）仍默认使用 `v2_policy="required"`。
+仅需原生功能时选择 `disabled`；允许附加包暂时不可用时选择 `optional`。
+这两种模式下，`on_connected` 都不代表附加包已就绪。请改用[会话事件与显式重试](native-events.md)，
+并按世界重新授权。V2 未就绪时调用能力会立即失败；要等待正在进行的协商，显式调用 `await server.v2.ready(state.id)`。
+回退时恢复 `required` 并重连即可，无需更改附加包或线协议。
+
+以下生命周期与兼容性表适用于 `required`：
 
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED

@@ -7,6 +7,38 @@ wire name, so you do not need to add members to `WsEventType`.
 
 See [Native event packet examples](native-event-packets.md) for complete JSON messages from 16 events captured in Bedrock.
 
+## Choose when native events start
+
+For a native listener without an addon, set the policy before starting the server:
+
+```python
+from mcbe_ws_sdk import GatewaySettings, McbeServer
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"))
+```
+
+| `v2_policy` | When `on_connected` runs | If negotiation or renewal fails |
+| --- | --- | --- |
+| `required` (default) | After V2 is ready | Stop accepting business and close with `1008` |
+| `disabled` | After sending the handshake and `PlayerMessage` subscription | No V2 traffic |
+| `optional` | Same as `disabled`, with V2 discovery in the background | Keep native subscriptions and command waiters active |
+
+`state.ready` tells you whether native business can run. Check `server.v2.connection(state.id)`
+for an active endpoint. Without one, `request`, `notify` and `stream` raise
+`RequestClosedError` immediately. To observe changes, subscribe on `server.manager.event_bus`
+before starting the server. `WsEventType.V2_READY` passes `(state, epoch)`;
+`V2_UNAVAILABLE` passes `(state, epoch, reason)` with `None` for a failed negotiation.
+
+In `optional` mode, call `endpoint = await server.retry_v2(state.id)` when you want
+to try again. Concurrent callers share one attempt. An active session is returned
+as is. The SDK does not retry automatically or repeat `on_connected`.
+
+A connection ID identifies the transport, not the world. Verify the target world
+and authorize each new epoch before using that endpoint. Keep world-specific work
+bound to it: a closed endpoint cannot send to its successor. Native commands can
+fail outside a world; the SDK preserves the error and does not replay the command.
+If the transport closes, reconnect with `/wsserver` and register listeners again.
+
 ## Subscribe per connection
 
 Call these APIs from `on_connected` or from another callback that the SDK runs

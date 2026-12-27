@@ -48,3 +48,6 @@ docs/superpowers
 
 # MkDocs
 /site/
+
+# Local Bedrock probe packets may contain chat and player identifiers.
+/artifacts/native-events/

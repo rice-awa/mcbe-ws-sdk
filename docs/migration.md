@@ -13,14 +13,24 @@ listed only so that existing hosts can find its replacement.
 | --- | --- | --- |
 | Python entry | `McbeServerFacade`; some development builds also exposed `McbeServer` | `McbeServer` only |
 | Dispatch | `legacy` callback order or `reliable` queues | Always the managed queues |
-| Protocol | MCBEWS/1 by default, MCBEWS/2 opt-in | V2 (MCBEWS/2); negotiated before business processing |
-| Negotiation | Business could run before discovery finished | `READY_V2` required before business |
+| Protocol | MCBEWS/1 by default, MCBEWS/2 opt-in | V2 (MCBEWS/2); negotiated before business by default |
+| Negotiation | Business could run before discovery finished | `READY_V2` required by default |
 | Fallback | Old addons continued on known v1 methods | No fallback to MCBEWS/1 |
 | Addon routes | `mcbews:bridge_req`, `mcbews:text_resp`, UI/session routes | `mcbews:negotiate_v2`, `mcbews:packet_v2` only |
 | Host business DTOs | SDK-owned UI chat, session, approval, text response | Removed; model these as host V2 methods |
 | Streams | Negotiated `stream/1` on the v2 path | `stream/1` on the only path |
 
 ## Connection readiness
+
+Existing hosts, including `McbeServer(v2=None)`, retain `v2_policy="required"`.
+For native-only hosts choose `disabled`; choose `optional` if addon access may
+come and go. In either mode, `on_connected` no longer implies addon availability.
+Use the [session events and explicit retry](native-events.md) and reauthorize each
+world. Calls made before V2 is available now fail immediately; use
+`await server.v2.ready(state.id)` to wait explicitly for a running negotiation.
+To roll back, restore `required` and reconnect. No addon or wire change is needed.
+
+The following lifecycle and compatibility table describe `required`:
 
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED

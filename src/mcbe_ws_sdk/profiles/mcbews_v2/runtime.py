@@ -70,7 +70,6 @@ class _Discovery:
     requests: RequestTable
     pending: PendingRequest
     epoch: str | None = None
-    features: frozenset[str] = frozenset()
     confirming: bool = False
 
 
@@ -130,6 +129,9 @@ class V2Bridge:
         self._controls: dict[UUID, Callable[[str], Awaitable[None]]] = {}
         self._leases: dict[UUID, asyncio.Task[None]] = {}
         self._lease_acks: dict[UUID, asyncio.Future[None]] = {}
+        self._epochs: dict[UUID, set[str]] = {}
+        self._retired: dict[UUID, asyncio.Task[None]] = {}
+        self._on_retired: Callable[[UUID, V2Endpoint, str], None] | None = None
         self._session_invalid: Callable[[UUID], Awaitable[None]] | None = None
 
     def set_session_invalid_handler(
@@ -146,7 +148,8 @@ class V2Bridge:
         """Start one bounded discovery attempt without blocking the reader."""
         if state.runtime is None or state.requests is None:
             raise ValueError("MCBEWS/2 requires a connection runtime")
-        if state.id in self._negotiations:
+        previous = self._negotiations.get(state.id)
+        if state.id in self._connections or (previous is not None and not previous.done()):
             raise ValueError("negotiation already started")
         attempt = uuid4().hex[:24]
         pending = state.requests.reserve(_NEGOTIATION_CATEGORY, request_id=attempt)
@@ -158,17 +161,26 @@ class V2Bridge:
 
         async def discover() -> NegotiatedConnection:
             assert state.requests is not None
-            succeeded = False
             try:
+                retired = self._retired.get(state.id)
+                if retired is not None:
+                    await asyncio.shield(retired)
+                    self._retired.pop(state.id, None)
                 try:
                     async with asyncio.timeout(self.negotiation_timeout_seconds):
                         await send_hello(f"{_NEGOTIATION['hello_prefix']}|{attempt}")
-                        epoch, _features = await discovery.challenge
+                        epoch, features = await discovery.challenge
                         discovery.confirming = True
                         await send_hello(f"{_NEGOTIATION['confirm_prefix']}|{attempt}|{epoch}")
-                        selection: NegotiatedConnection = await pending.future
-                        succeeded = True
-                        return selection
+                        await pending.future
+                    # A fast peer may reply while the confirmation send is still pending.
+                    # Only commit the epoch once both operations have succeeded.
+                    endpoint = self._activate(state, epoch=epoch, features=features)
+                    self._epochs.setdefault(state.id, set()).add(epoch)
+                    self._leases[state.id] = asyncio.create_task(
+                        self._renew(state.id, endpoint), name=f"v2-lease:{state.id}"
+                    )
+                    return NegotiatedConnection(_VERSION, features, endpoint)
                 except TimeoutError as exc:
                     if discovery.epoch is not None:
                         raise NegotiationError(
@@ -186,16 +198,13 @@ class V2Bridge:
                     discovery.challenge.cancel()
                 elif not discovery.challenge.cancelled():
                     discovery.challenge.exception()
-                endpoint = self._connections.get(state.id)
-                if not succeeded and endpoint is not None and endpoint.epoch == discovery.epoch:
-                    self._retire_endpoint(state.id, endpoint)
 
         self._negotiations[state.id] = asyncio.create_task(
             discover(), name=f"v2-negotiation:{state.id}"
         )
 
     def receive_negotiation(self, state: ConnectionState, sender: str, frame: str) -> None:
-        """Match discovery and install its endpoint before the reader continues."""
+        """Match a challenge, confirmation or lease acknowledgement to its attempt."""
         if sender != _TRUSTED_PLAYER or state.requests is None:
             return
         try:
@@ -234,7 +243,10 @@ class V2Bridge:
             _, _, epoch, version, tokens = parts
             if discovery.challenge.done():
                 return
-            if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", epoch):
+            # Lease acknowledgements carry only the epoch, not the attempt ID.
+            if epoch in self._epochs.get(state.id, ()) or not re.fullmatch(
+                r"[A-Za-z0-9_-]{1,24}", epoch
+            ):
                 fail("INVALID_NEGOTIATION", "invalid negotiated epoch")
                 return
             if version != _VERSION_TOKEN:
@@ -249,8 +261,8 @@ class V2Bridge:
                 fail("INVALID_NEGOTIATION", "invalid negotiated features")
                 return
             discovery.epoch = epoch
-            discovery.features = frozenset(features) & frozenset(_NEGOTIATION["features"])
-            discovery.challenge.set_result((epoch, discovery.features))
+            selected = frozenset(features) & frozenset(_NEGOTIATION["features"])
+            discovery.challenge.set_result((epoch, selected))
             return
         if (
             len(parts) == 4
@@ -258,14 +270,7 @@ class V2Bridge:
             and parts[2] == discovery.epoch
             and discovery.confirming
         ):
-            if state.id in self._connections:
-                return
-            endpoint = self._activate(state, epoch=parts[2], features=discovery.features)
-            selection = NegotiatedConnection(_VERSION, discovery.features, endpoint)
-            state.requests.resolve(_NEGOTIATION_CATEGORY, discovery.attempt, selection)
-            self._leases[state.id] = asyncio.create_task(
-                self._renew(state.id, endpoint), name=f"v2-lease:{state.id}"
-            )
+            state.requests.resolve(_NEGOTIATION_CATEGORY, discovery.attempt, None)
         elif len(parts) == 4 and parts[3] not in ("ready", "busy"):
             fail("UNSUPPORTED_PROTOCOL", "unsupported protocol version")
 
@@ -277,40 +282,36 @@ class V2Bridge:
                 await asyncio.sleep(_NEGOTIATION["refresh_ms"] / 1000)
                 ack: asyncio.Future[None] = asyncio.get_running_loop().create_future()
                 self._lease_acks[connection_id] = ack
+                failure = "renew_send_failed"
                 async with asyncio.timeout(_NEGOTIATION["refresh_ms"] / 1000):
                     await send(f"{_NEGOTIATION['refresh_prefix']}|{endpoint.epoch}")
+                    failure = "renew_ack_timeout"
                     await ack
                 self._lease_acks.pop(connection_id, None)
         except asyncio.CancelledError:
             raise
         except Exception:
             if self._connections.get(connection_id) is endpoint:
-                self._retire_endpoint(connection_id, endpoint)
-                self._notify_session_invalid(connection_id)
-        finally:
-            self._lease_acks.pop(connection_id, None)
+                self._retire_endpoint(connection_id, endpoint, failure)
+                if self._session_invalid is not None:
+                    await self._session_invalid(connection_id)
 
-    def _notify_session_invalid(self, connection_id: UUID) -> None:
-        handler = self._session_invalid
-        if handler is None:
-            return
-
-        async def notify() -> None:
-            await handler(connection_id)
-
-        task = asyncio.create_task(notify(), name=f"v2-session-invalid:{connection_id}")
-        task.add_done_callback(
-            lambda completed: completed.exception() if not completed.cancelled() else None
-        )
-
-    def _retire_endpoint(self, connection_id: UUID, endpoint: V2Endpoint) -> None:
+    def _retire_endpoint(
+        self, connection_id: UUID, endpoint: V2Endpoint, reason: str = "local_close"
+    ) -> None:
         if self._connections.get(connection_id) is not endpoint:
             return
         self._connections.pop(connection_id, None)
+        self._lease_acks.pop(connection_id, None)
         lease = self._leases.pop(connection_id, None)
         if lease is not None and lease is not asyncio.current_task():
             lease.cancel()
         endpoint.close()
+        self._retired[connection_id] = asyncio.create_task(
+            endpoint.wait_closed(), name=f"v2-retire:{connection_id}"
+        )
+        if self._on_retired is not None:
+            self._on_retired(connection_id, endpoint, reason)
         self.pool.close(str(connection_id))
         if not self._connections and self._pruner is not None:
             self._pruner.cancel()
@@ -332,6 +333,12 @@ class V2Bridge:
             raise RequestClosedError(reason="v2 session closed")
         return result
 
+    def _require_endpoint(self, connection_id: UUID) -> V2Endpoint:
+        endpoint = self.connection(connection_id)
+        if endpoint is None:
+            raise RequestClosedError(reason="v2 session unavailable")
+        return endpoint
+
     async def request(
         self,
         connection_id: UUID,
@@ -342,25 +349,14 @@ class V2Bridge:
         trace_id: str | None = None,
         require: Collection[str] = (),
     ) -> dict[str, Any]:
-        """Wait for negotiation, then call a capability on the selected endpoint.
+        """Call a capability on the selected endpoint.
 
         The request deadline covers sending and waiting for a reply once ready.
         An explicit feature requirement cannot be dropped.
         """
-        selection = await self.ready(connection_id)
-        required = set(require)
-        if metadata is not None or trace_id is not None:
-            required.add("metadata/1")
-        missing = required - selection.features
-        if missing:
-            raise NegotiationError(
-                "UNSUPPORTED_PROTOCOL",
-                f"unsupported required features: {', '.join(sorted(missing))}",
-            )
-        if selection.endpoint is None:
-            raise NegotiationError("UNSUPPORTED_PROTOCOL", "no MCBEWS/2 endpoint")
-        return await selection.endpoint.request(
-            method, params, metadata=metadata, trace_id=trace_id, require=required
+        endpoint = self._require_endpoint(connection_id)
+        return await endpoint.request(
+            method, params, metadata=metadata, trace_id=trace_id, require=require
         )
 
     async def notify(
@@ -373,13 +369,9 @@ class V2Bridge:
         trace_id: str | None = None,
         require: Collection[str] = (),
     ) -> None:
-        """Wait for negotiation and send a notification without waiting for a reply."""
-        selection = await self.ready(connection_id)
-        if selection.endpoint is None:
-            raise NegotiationError("UNSUPPORTED_PROTOCOL", f"no {_VERSION} endpoint")
-        await selection.endpoint.notify(
-            method, params, metadata=metadata, trace_id=trace_id, require=require
-        )
+        """Send a notification without waiting for a reply."""
+        endpoint = self._require_endpoint(connection_id)
+        await endpoint.notify(method, params, metadata=metadata, trace_id=trace_id, require=require)
 
     async def stream(
         self,
@@ -392,12 +384,8 @@ class V2Bridge:
         require: Collection[str] = (),
     ) -> IncomingStream:
         """Open a negotiated request stream; streams require the ``stream/1`` feature."""
-        selection = await self.ready(connection_id)
-        if selection.endpoint is None or "stream/1" not in selection.features:
-            raise NegotiationError(
-                "UNSUPPORTED_PROTOCOL", "unsupported required features: stream/1"
-            )
-        return await selection.endpoint.stream(
+        endpoint = self._require_endpoint(connection_id)
+        return await endpoint.stream(
             method, params, metadata=metadata, trace_id=trace_id, require=require
         )
 
@@ -446,12 +434,12 @@ class V2Bridge:
 
     def close(self, connection_id: UUID) -> None:
         """Release one connection without disturbing other connections."""
-        endpoint = self._connections.pop(connection_id, None)
-        lease = self._leases.pop(connection_id, None)
-        if lease is not None:
-            lease.cancel()
-        self._lease_acks.pop(connection_id, None)
+        endpoint = self._connections.get(connection_id)
+        if endpoint is not None:
+            self._retire_endpoint(connection_id, endpoint)
+        self._retired.pop(connection_id, None)
         self._controls.pop(connection_id, None)
+        self._epochs.pop(connection_id, None)
         task = self._negotiations.pop(connection_id, None)
         if task is not None:
             if not task.done():
@@ -467,20 +455,20 @@ class V2Bridge:
                 discovery.challenge.cancel()
             elif not discovery.challenge.cancelled():
                 discovery.challenge.exception()
-        if endpoint is not None:
-            endpoint.close()
-        self.pool.close(str(connection_id))
-        if not self._connections and self._pruner is not None:
-            self._pruner.cancel()
-            self._pruner = None
 
     async def close_connection(self, connection_id: UUID) -> None:
         """Retire one peer and send a bounded best-effort close control."""
         endpoint = self._connections.get(connection_id)
-        send = self._controls.get(connection_id)
-        self.close(connection_id)
         if endpoint is not None:
-            await endpoint.streams.wait_closed()
+            self._retire_endpoint(connection_id, endpoint)
+        retiring = self._retired.get(connection_id)
+        send = self._controls.get(connection_id)
+        negotiation = self._negotiations.get(connection_id)
+        self.close(connection_id)
+        if negotiation is not None and not negotiation.done():
+            await asyncio.gather(negotiation, return_exceptions=True)
+        if retiring is not None:
+            await retiring
         if endpoint is not None and send is not None:
             try:
                 async with asyncio.timeout(min(self.negotiation_timeout_seconds, 1.0)):
@@ -513,6 +501,8 @@ class V2Endpoint:
         self._command_bytes = command_bytes
         self._sequence = 0
         self._active_methods: set[str] = set()
+        self._notifications: set[asyncio.Task[None]] = set()
+        self._handlers: set[asyncio.Task[Any]] = set()
         self._control_tasks: set[asyncio.Task[None]] = set()
         self._send_tasks: dict[str, asyncio.Task[None]] = {}
         self._closed = False
@@ -647,15 +637,25 @@ class V2Endpoint:
     ) -> None:
         """Send a notification without creating a reply waiter."""
         self._check_features(metadata, trace_id, require, notification=True)
-        await self._send(
-            {
-                "v": _VERSION,
-                "kind": "notification",
-                "method": method,
-                "params": params,
-                "meta": self._metadata(metadata, trace_id),
-            }
-        )
+        message = {
+            "v": _VERSION,
+            "kind": "notification",
+            "method": method,
+            "params": params,
+            "meta": self._metadata(metadata, trace_id),
+        }
+        # Cancel only the SDK send, never the host task awaiting notify().
+        task = asyncio.create_task(self._send(message))
+        self._notifications.add(task)
+        try:
+            await task
+        except asyncio.CancelledError:
+            caller = asyncio.current_task()
+            if caller is not None and caller.cancelling():
+                raise
+            raise RequestClosedError(reason="v2 endpoint closed") from None
+        finally:
+            self._notifications.discard(task)
 
     async def stream(
         self,
@@ -728,9 +728,13 @@ class V2Endpoint:
         self._active_methods.add(method)
 
         async def dispatch() -> None:
+            task = asyncio.current_task()
+            assert task is not None
+            self._handlers.add(task)
             try:
                 await self._dispatch(message, source)
             finally:
+                self._handlers.discard(task)
                 self._active_methods.discard(method)
 
         if not dispatcher.submit(dispatch, lane=f"v2:{method}", label="v2 capability"):
@@ -811,6 +815,17 @@ class V2Endpoint:
             }
         )
 
+    async def wait_closed(self) -> None:
+        """Drain cancelled stream and send tasks before the next epoch."""
+        await self.streams.wait_closed()
+        await asyncio.gather(
+            *self._handlers,
+            *self._notifications,
+            *self._control_tasks,
+            *self._send_tasks.values(),
+            return_exceptions=True,
+        )
+
     def close(self) -> None:
         """Fail this endpoint's waiters and stop its unsent request fragments."""
         if self._closed:
@@ -818,7 +833,7 @@ class V2Endpoint:
         self._closed = True
         self.streams.close()
         self._owner._retire_endpoint(self._state.id, self)
-        for task in self._control_tasks:
+        for task in (*self._handlers, *self._notifications, *self._control_tasks):
             task.cancel()
         for request_id in list(self._requests.entries(_CATEGORY)):
             self._requests.fail(_CATEGORY, request_id, RequestClosedError(request_id))

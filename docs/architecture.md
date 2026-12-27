@@ -40,6 +40,8 @@ current `PlayerMessageEvent.sender`.
 
 ## Connection state machine
 
+This describes the default `required` policy. See [native events](native-events.md) for `disabled` and `optional`.
+
 ```text
 WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
                               └────────→ REJECTED ────────→ CLOSED
@@ -54,10 +56,10 @@ WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
   for replay.
 - Only in `READY_V2` does the server publish the business `CONNECTED` event,
   call `on_connected` and route player messages.
-- A timeout, a malformed or busy negotiation, a failed confirmation or an
-  invalid session moves the connection to `REJECTED`, then `CLOSING` /
+- A timeout, a malformed or busy negotiation, or a failed confirmation moves the connection to `REJECTED`, then `CLOSING` /
   `CLOSED`. The close code is `1008`, and the reason is a short token with a
   length limit.
+- A lost lease stops new business immediately and closes with `1008` (`SESSION_INVALID`).
 - A rejected connection never produces the business `on_connected` /
   `on_disconnected` pair, but transport diagnostics still record the attempt.
 - A late or stale epoch (the identifier of one negotiated session) cannot reopen
@@ -72,7 +74,7 @@ to an old server, so it simply refuses that server's business frames.
 
 During setup, the SDK finishes the transport handshake and the required
 subscriptions before it acts on the negotiation result. Once the connection
-reaches `READY_V2`, the reader first classifies each frame and matches command
+is ready under its policy, the reader first classifies each frame and matches command
 replies, negotiation frames and reserved carrier traffic, and only then queues
 business callbacks.
 
