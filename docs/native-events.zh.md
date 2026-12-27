@@ -4,6 +4,8 @@
 `PlayerMessage` 仍然使用类型化的钩子；其他原生事件则按事件名称直接透传，
 不需要向 `WsEventType` 添加成员。
 
+查看[原生事件数据包模板](native-event-packets.zh.md)，对照 16 种实测事件的完整 JSON 消息。
+
 ## 连接内订阅
 
 请在 `on_connected` 等由 SDK 托管的回调中注册观察者和拦截器：

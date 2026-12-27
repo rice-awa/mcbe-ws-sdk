@@ -5,6 +5,8 @@ by the SDK, so native event subscriptions are always available. `PlayerMessage`
 still goes through its typed hook. Any other native event is referred to by its
 wire name, so you do not need to add members to `WsEventType`.
 
+See [Native event packet examples](native-event-packets.md) for complete JSON messages from 16 events captured in Bedrock.
+
 ## Subscribe per connection
 
 Call these APIs from `on_connected` or from another callback that the SDK runs

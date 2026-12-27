@@ -76,6 +76,7 @@ plugins:
             - 协议（MCBEWS/2）: protocol-v2.md
             - 追踪与诊断: diagnostics.md
             - 原生事件: native-events.md
+            - 原生事件数据包模板: native-event-packets.md
             - 迁移指南: migration.md
             - API 参考: reference.md
   - mkdocstrings:
@@ -133,5 +134,6 @@ nav:
   - Protocol (MCBEWS/2): protocol-v2.md
   - Diagnostics: diagnostics.md
   - Native Events: native-events.md
+  - Native Event Packet Examples: native-event-packets.md
   - Migration: migration.md
   - API Reference: reference.md
