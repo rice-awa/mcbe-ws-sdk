@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+import mcbe_ws_sdk as sdk
 from mcbe_ws_sdk.config import DispatchSettings, GatewaySettings
 from mcbe_ws_sdk.gateway.connection import ConnectionState
 from mcbe_ws_sdk.gateway.hook import NoOpHook
@@ -383,3 +386,63 @@ async def test_observation_and_business_overflow_remain_bounded() -> None:
     finally:
         await facade.manager.drop_connection(state.id)
     assert state.runtime.business.task_count == state.runtime.events.task_count == 0
+
+
+def captured_packets() -> list[dict[str, Any]]:
+    # Replay the published, anonymized examples rather than private probe logs.
+    path = Path(__file__).parents[2] / "docs/native-event-packets.md"
+    blocks = re.findall(r"```json\n(.*?)\n```", path.read_text(encoding="utf-8"), re.S)
+    return [json.loads(block) for block in blocks]
+
+
+async def test_typed_subscriptions_replay_all_captured_packets() -> None:
+    facade, state, _, sent = await start()
+    received: asyncio.Queue[sdk.NativeEventBody] = asyncio.Queue()
+    packets = captured_packets()
+    names = {frame["header"]["eventName"] for frame in packets}
+    assert len(names) == 16
+    assert len(packets) == 18
+    try:
+        for name in sorted(names):
+            model = getattr(sdk, name + "Event")
+            assert model.event_name == name
+            await state.native_events.subscribe_typed(model, received.put)
+        assert [f["body"]["eventName"] for f in sent] == sorted(names - {"PlayerMessage"})
+        for frame in packets:
+            await feed(facade, state, frame)
+            body = await receive(received)
+            assert type(body) is getattr(sdk, frame["header"]["eventName"] + "Event")
+            assert body.model_dump(by_alias=True) == frame["body"]
+    finally:
+        await facade.manager.drop_connection(state.id)
+
+
+async def test_typed_and_raw_share_subscription_and_isolate_invalid_bodies() -> None:
+    facade, state, hook, sent = await start()
+    registry = state.native_events
+    raw: asyncio.Queue[NativeEvent] = asyncio.Queue()
+    typed: list[sdk.BlockPlacedEvent] = []
+    frame = next(p for p in captured_packets() if p["header"]["eventName"] == "BlockPlaced")
+    frame["body"]["player"]["extension"] = [1]
+    invalid = deepcopy(frame)
+    invalid["body"]["placedUnderWater"] = "false"
+    try:
+        first = await registry.subscribe_typed(sdk.BlockPlacedEvent, typed.append)
+        last = await registry.subscribe("BlockPlaced", raw.put_nowait)
+        assert len(sent) == 1
+        await feed(facade, state, invalid)
+        assert (await receive(raw)).packet == invalid
+        assert (await receive(hook.native)).packet == invalid
+        assert not typed
+        await feed(facade, state, frame)
+        assert (await receive(raw)).packet == frame
+        assert typed[0].player.name == "<PLAYER_NAME>"
+        assert typed[0].block.id == "slime"
+        assert typed[0].placed_under_water is False
+        assert typed[0].player.model_extra == {"extension": [1]}
+        assert await registry.unsubscribe(first)
+        assert len(sent) == 1
+        assert await registry.unsubscribe(last)
+        assert sent[-1]["header"]["messagePurpose"] == "unsubscribe"
+    finally:
+        await facade.manager.drop_connection(state.id)

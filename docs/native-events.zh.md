@@ -1,8 +1,7 @@
 # 原生事件与业务拦截
 
-`McbeServer` 的每条连接都在由 SDK 托管的队列上运行业务回调，因此原生事件订阅始终可用。
-`PlayerMessage` 仍然使用类型化的钩子；其他原生事件则按事件名称直接透传，
-不需要向 `WsEventType` 添加成员。
+用 `subscribe_typed` 接收经过校验的事件体，用 `subscribe` 查看完整数据包。
+两种方式共用当前连接的底层订阅，回调都在 SDK 托管的队列上运行。
 
 查看[原生事件数据包模板](native-event-packets.zh.md)，对照 16 种实测事件的完整 JSON 消息。
 
@@ -37,6 +36,40 @@ server = McbeServer(settings=GatewaySettings(v2_policy="disabled"))
 传输已断开时，请用 `/wsserver` 重连并重新注册监听器。
 
 ## 连接内订阅
+
+### 接收类型化事件
+
+在 `on_connected` 中注册事件模型。下面的示例会在玩家放置方块时打印玩家名、方块 ID 和是否在水下放置。
+`event.player.position` 是玩家的位置，数据包里没有方块坐标。
+
+```python
+from mcbe_ws_sdk import BlockPlacedEvent, GatewaySettings, McbeServer, NoOpHook
+
+
+class BuildingHook(NoOpHook):
+    async def on_connected(self, state):
+        await state.native_events.subscribe_typed(BlockPlacedEvent, self.on_placed)
+
+    def on_placed(self, event: BlockPlacedEvent) -> None:
+        print(event.player.name, event.block.id, event.placed_under_water)
+
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"), hook=BuildingHook())
+```
+
+从 `mcbe_ws_sdk` 导入模型，类名为原生事件名加 `Event`：
+
+- 玩家：`PlayerMessageEvent`、`PlayerTransformEvent`、`PlayerTravelledEvent`、
+  `PlayerTeleportedEvent`、`PlayerBouncedEvent`、`PlayerDiedEvent`。
+- 方块：`BlockPlacedEvent`、`BlockBrokenEvent`。
+- 物品：`ItemAcquiredEvent`、`ItemDroppedEvent`、`ItemUsedEvent`、`ItemCraftedEvent`、`ItemSmeltedEvent`。
+- 实体：`EntitySpawnedEvent`、`MobInteractedEvent`、`MobKilledEvent`。
+
+Python 属性使用下划线命名，`event.model_dump(by_alias=True)` 可还原 `placedUnderWater` 等原始字段名。
+模型会保留扩展字段。事件体校验失败时，SDK 记录事件名，跳过该观察者的本次回调。
+原包观察者和业务钩子仍按原有规则接收事件。
+
+### 查看或拦截原包
 
 请在 `on_connected` 等由 SDK 托管的回调中注册观察者和拦截器：
 
@@ -109,8 +142,5 @@ server = McbeServer(hook=Hook())
 
 ## 验证边界
 
-`PlayerMessage` 是 SDK 一直支持并经过测试的原生事件。
-其他事件名称只是原样透传：单元测试检查的是订阅和原始数据包的传递，
-并不能证明某个事件在特定的基岩版版本中存在。
-依赖这些事件之前，请先对照你所用的游戏版本，确认事件名称和载荷。
-SDK 能接受一个事件名称字符串，并不表示该版本的游戏支持这个事件。
+测试通过 SDK 回放了[实测数据包](native-event-packets.zh.md)。不同基岩版客户端发送的事件和字段可能不同。
+要查看其他事件，或对照样本检查当前客户端的字段，请用 `subscribe` 订阅准确的原生事件名。

@@ -7,12 +7,16 @@ import inspect
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 from uuid import UUID, uuid4
 
 import structlog
+from pydantic import ValidationError
 
 from mcbe_ws_sdk.protocol.minecraft import MinecraftSubscribe, MinecraftUnsubscribe
+from mcbe_ws_sdk.protocol.native_events import NativeEventBody
+
+_Body = TypeVar("_Body", bound=NativeEventBody)
 
 logger = structlog.get_logger(__name__)
 
@@ -21,8 +25,7 @@ logger = structlog.get_logger(__name__)
 class NativeEvent:
     """Opaque native event name and complete JSON envelope.
 
-    Each callback receives a private copy. Only PlayerMessage is verified;
-    other event names depend on the connected game version.
+    Each callback receives a private copy, including unknown fields.
     """
 
     name: str
@@ -89,6 +92,30 @@ class NativeEventSubscriptions:
     async def subscribe(self, event_name: str, observer: NativeObserver) -> NativeSubscriptionToken:
         """Register a notification-only observer, independently of duplicates."""
         return await self._register(event_name, observer, interceptor=False)
+
+    async def subscribe_typed(
+        self,
+        model: type[_Body],
+        observer: Callable[[_Body], Awaitable[None] | None],
+    ) -> NativeSubscriptionToken:
+        """Observe validated bodies using the model's wire event name.
+
+        A mismatched body skips only this observer. Raw observers and business
+        delivery still receive the packet through their usual paths.
+        """
+        if not callable(observer):
+            raise TypeError("callback must be callable")
+
+        def observe(event: NativeEvent) -> Awaitable[None] | None:
+            try:
+                body = model.model_validate(event.packet["body"])
+            except ValidationError:
+                # Validation errors may include private packet data.
+                logger.warning("native_event_body_invalid", event_name=event.name)
+                return None
+            return observer(body)
+
+        return await self.subscribe(model.event_name, observe)
 
     async def intercept(
         self, event_name: str, interceptor: NativeInterceptor

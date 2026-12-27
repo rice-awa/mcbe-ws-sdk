@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mcbe_ws_sdk.protocol.native_events import NativeEventBody
+
 # Selectors stay unquoted: @a, @p[r=3], @e[type=player,c=1], ...
 _TELLRAW_SELECTOR_RE = re.compile(r"^@[a-z](?:\[[A-Za-z0-9_.,=!:-]*\])?$")
 # Characters that force a player name to be double-quoted on the command line.
@@ -205,10 +207,10 @@ class MinecraftUnsubscribe(BaseModel):
         return cls(body=MinecraftSubscribeBody(eventName=event_name))
 
 
-class PlayerMessageEvent(BaseModel):
+class PlayerMessageEvent(NativeEventBody):
     """Parsed player chat/message event from the WebSocket stream."""
 
-    model_config = ConfigDict(extra="allow")
+    event_name = "PlayerMessage"
 
     sender: str
     message: str

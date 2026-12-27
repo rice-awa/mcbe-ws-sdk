@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `state.native_events.subscribe_typed` accepts models for 16 captured Bedrock
+  events, including player movement, block changes, crafting and mob interactions.
+  See [native events](docs/native-events.md) for examples.
+
 ## 0.4.5
 
 ### Changed

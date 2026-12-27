@@ -49,6 +49,7 @@ force-include = { "src/mcbe_ws_sdk/py.typed" = "mcbe_ws_sdk/py.typed" }
 include = [
     "src/mcbe_ws_sdk",
     "tests",
+    "docs/native-event-packets.md",
     "examples",
     "addon/scripts",
     "addon/behavior_packs/mc-ws-sdk/manifest.json",

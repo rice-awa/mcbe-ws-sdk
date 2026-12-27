@@ -1,9 +1,7 @@
 # Native events and business interception
 
-Every connection in `McbeServer` runs its business callbacks on queues managed
-by the SDK, so native event subscriptions are always available. `PlayerMessage`
-still goes through its typed hook. Any other native event is referred to by its
-wire name, so you do not need to add members to `WsEventType`.
+Use `subscribe_typed` to receive a validated event body or `subscribe` to inspect the
+complete packet. Both use the same connection-local subscription and managed queues.
 
 See [Native event packet examples](native-event-packets.md) for complete JSON messages from 16 events captured in Bedrock.
 
@@ -40,6 +38,42 @@ fail outside a world; the SDK preserves the error and does not replay the comman
 If the transport closes, reconnect with `/wsserver` and register listeners again.
 
 ## Subscribe per connection
+
+### Receive a typed body
+
+Register the model in `on_connected`. This example prints the player, block ID and
+underwater flag for each placement. `event.player.position` locates the player;
+the packet does not include the block's coordinates.
+
+```python
+from mcbe_ws_sdk import BlockPlacedEvent, GatewaySettings, McbeServer, NoOpHook
+
+
+class BuildingHook(NoOpHook):
+    async def on_connected(self, state):
+        await state.native_events.subscribe_typed(BlockPlacedEvent, self.on_placed)
+
+    def on_placed(self, event: BlockPlacedEvent) -> None:
+        print(event.player.name, event.block.id, event.placed_under_water)
+
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"), hook=BuildingHook())
+```
+
+Import the wire name followed by `Event` from `mcbe_ws_sdk`:
+
+- Player: `PlayerMessageEvent`, `PlayerTransformEvent`, `PlayerTravelledEvent`,
+  `PlayerTeleportedEvent`, `PlayerBouncedEvent`, `PlayerDiedEvent`.
+- Blocks: `BlockPlacedEvent`, `BlockBrokenEvent`.
+- Items: `ItemAcquiredEvent`, `ItemDroppedEvent`, `ItemUsedEvent`, `ItemCraftedEvent`, `ItemSmeltedEvent`.
+- Entities: `EntitySpawnedEvent`, `MobInteractedEvent`, `MobKilledEvent`.
+
+Python attributes use snake case. `event.model_dump(by_alias=True)` restores wire
+names such as `placedUnderWater`. Extra fields are retained. If a body fails
+validation, the SDK logs the event name and skips that observer for this packet.
+Raw observers and business hooks still run under the usual delivery rules.
+
+### Inspect or intercept a raw packet
 
 Call these APIs from `on_connected` or from another callback that the SDK runs
 for your host:
@@ -129,9 +163,7 @@ caller or replace authorization on your host.
 
 ## Verification boundary
 
-`PlayerMessage` is the native event that the SDK has long supported and tested.
-Any other name is passed through as-is. The unit tests check registration and
-delivery of the raw packet; they do not check that the event exists in a given
-Bedrock version. Verify the event name and payload against your game version
-before relying on them. The SDK accepting an event-name string does not mean
-that version of the game supports it.
+The tests replay the [captured packets](native-event-packets.md) through the SDK.
+Bedrock versions can differ in which events they send and which fields they include.
+Use `subscribe` with the exact wire name to inspect other events or compare your
+client's payload with the examples.
