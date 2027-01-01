@@ -1,0 +1,13 @@
+{% set zh = lang.t('language') == 'zh' %}
+<div class="article-tools">
+  <button data-copy="markdown">{% include '.icons/octicons/copy-16.svg' %}{{ '复制 Markdown' if zh else 'Copy Markdown' }}</button>
+  <details class="dropdown">
+    <summary>{% include '.icons/octicons/sparkle-16.svg' %}{{ '交给 AI 阅读' if zh else 'Read with AI' }} {% include '.icons/octicons/chevron-down-16.svg' %}</summary>
+    <div class="menu">
+      {% set prompt = ('请阅读以下文档，用中文概括要点，并准备回答相关问题：' if zh else 'Read this documentation, summarize the key points and be ready for my questions: ') ~ page.canonical_url ~ 'index.md' %}
+      <a href="https://chatgpt.com/?q={{ prompt | urlencode }}" target="_blank" rel="noopener noreferrer">{% include '.icons/octicons/arrow-up-right-16.svg' %}ChatGPT</a>
+      <a href="https://claude.ai/new?q={{ prompt | urlencode }}" target="_blank" rel="noopener noreferrer">{% include '.icons/octicons/arrow-up-right-16.svg' %}Claude</a>
+      <a href="index.md" target="_blank" rel="noopener">{% include '.icons/octicons/markdown-16.svg' %}{{ '查看 Markdown' if zh else 'View Markdown' }}</a>
+    </div>
+  </details>
+</div>

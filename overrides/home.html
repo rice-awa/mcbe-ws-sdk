@@ -1,0 +1,51 @@
+{% extends 'main.html' %}
+{% block container %}
+  {% set zh = lang.t('language') == 'zh' %}
+  {% set intro, _, example = page.content.partition('<!-- example -->') %}
+  {% set code, _, setup = example.partition('<!-- setup -->') %}
+  <article class="landing" data-md-component="content">
+    <div class="intro">
+      {{ intro }}
+      <div class="hero-links">
+        <a href="getting-started/">{{ '快速开始' if zh else 'Get started' }} {% include '.icons/octicons/arrow-right-16.svg' %}</a>
+        <a href="{{ config.repo_url }}">{% include '.icons/octicons/mark-github-16.svg' %}{{ '在 GitHub 上查看' if zh else 'View on GitHub' }}</a>
+      </div>
+    </div>
+    <div class="showcase">
+      <section class="flow panel">
+        <h2>{% include '.icons/octicons/pulse-16.svg' %}{{ 'WebSocket 传输演示' if zh else 'WebSocket demo' }}<span class="protocol">MCBEWS/2</span></h2>
+        <div class="diagram">
+          <div class="node"><img src="{{ 'assets/bedrock.png' | url }}" alt="">{{ 'Minecraft 基岩版' if zh else 'Minecraft Bedrock' }}</div>
+          <div class="lanes" aria-hidden="true"><i></i><i></i></div>
+          <div class="node"><img src="{{ 'assets/server.png' | url }}" alt="">{{ 'Python 服务器' if zh else 'Python server' }}</div>
+        </div>
+        <div class="transcript">
+          <code><span>→</span> PlayerMessage <b>!ping</b></code>
+          <code hidden><span>←</span> commandRequest <b>say Pong!</b></code>
+          <code hidden><span>→</span> commandResponse <b>statusCode: 0</b></code>
+          <button id="playback">{% include '.icons/octicons/pause-16.svg' %}{% include '.icons/octicons/play-16.svg' %}</button>
+        </div>
+      </section>
+      <section class="editor panel">
+        <h2>{% include '.icons/simple/python.svg' %}server.py
+          <button data-copy="python" aria-label="{{ '复制 Python 代码' if zh else 'Copy Python code' }}">{% include '.icons/octicons/copy-16.svg' %}</button>
+        </h2>
+        <div class="md-typeset">{{ code }}</div>
+      </section>
+    </div>
+    <nav class="guide-links" aria-label="{{ '文档' if zh else 'Documentation' }}">
+      {% for href, icon, title, desc in [
+        ('#try-it', 'terminal', '运行示例' if zh else 'Run the example', '在聊天栏输入 !ping，让 Python 回复。' if zh else 'Send !ping in chat and get a reply.'),
+        ('architecture/', 'stack', '架构' if zh else 'Architecture', '了解连接、事件和请求的处理流程。' if zh else 'Follow connections, events, and requests.'),
+        ('reference/' | url, 'code', 'API 参考' if zh else 'API reference', '查阅 Python 类、方法和参数。' if zh else 'Look up Python classes and methods.')
+      ] %}
+        <a href="{{ href }}">
+          <div>{% include '.icons/octicons/' ~ icon ~ '-16.svg' %}{{ title }} {% include '.icons/octicons/arrow-right-16.svg' %}</div>
+          {{ desc }}
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="setup md-typeset">{{ setup }}</div>
+    {% include 'partials/actions.html' %}
+  </article>
+{% endblock %}

@@ -109,7 +109,7 @@ asyncio.run(server.run_lifetime())
 | 跟踪请求、诊断错误         | [追踪与诊断](docs/diagnostics.zh.md)         |
 | 查看消息字段和传输限制     | [V2 协议](docs/protocol-v2.zh.md)            |
 | 从 0.2.x 升级或整套回退    | [迁移指南](docs/migration.zh.md)             |
-| 查找类、方法和参数         | [API 参考](docs/reference.zh.md)             |
+| 查找类、方法和参数         | [API 参考](https://rice-awa.github.io/mcbe-ws-sdk/reference/)             |
 
 ## 使用须知
 

@@ -1,0 +1,36 @@
+{% set zh = lang.t('language') == 'zh' %}
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="{{ lang.t('header') }}">
+    <label class="md-header__button md-icon" for="__drawer">{% include '.icons/octicons/three-bars-16.svg' %}</label>
+    <a class="brand" href="{{ nav.homepage.url | url }}" data-md-component="logo">
+      {% include 'partials/logo.html' %}{{ config.site_name }}
+    </a>
+    <div class="site-links">
+      <a href="{{ (nav.homepage.url ~ 'getting-started/') | url }}">{{ '文档' if zh else 'Docs' }}</a>
+      <a href="{{ 'reference/' | url }}">{{ 'API 参考' if zh else 'API Reference' }}</a>
+    </div>
+    <label class="md-header__button md-icon" for="__search">{% include '.icons/octicons/search-16.svg' %}</label>
+    {% include 'partials/search.html' %}
+    {% if page and page.url == 'reference/' %}
+      <a class="switch-language" href="{{ 'zh/' | url }}" hreflang="zh" lang="zh">{% include '.icons/octicons/globe-16.svg' %}中文文档</a>
+    {% else %}
+    {% for alt in config.extra.alternate if alt.lang != lang.t('language') %}
+      <a class="switch-language" href="{{ page.file.alternates[alt.lang].url | url if page and alt.lang in page.file.alternates else alt.link | url }}" hreflang="{{ alt.lang }}" lang="{{ alt.lang }}" title="{{ alt.name }}">
+        {% include '.icons/octicons/globe-16.svg' %}{{ alt.name }}
+      </a>
+    {% endfor %}
+    {% endif %}
+    {% include 'partials/palette.html' %}
+    {% include 'partials/javascripts/palette.html' %}
+    <a class="repo-link" href="{{ config.repo_url }}" aria-label="GitHub">{% include '.icons/octicons/mark-github-16.svg' %}</a>
+    <details class="dropdown connect">
+      <summary>{% include '.icons/octicons/mcp-16.svg' %}<span>{{ '连接 ' if zh else 'Connect ' }}</span>MCP {% include '.icons/octicons/chevron-down-16.svg' %}</summary>
+      <div class="menu" data-endpoint="https://gitmcp.io/{{ config.repo_name }}">
+        <strong>{{ '通过 GitMCP 读取仓库' if zh else 'Read the repo via GitMCP' }}</strong>
+        <a id="cursor-install">{% include '.icons/octicons/arrow-up-right-16.svg' %}{{ '添加到 Cursor' if zh else 'Add to Cursor' }}</a>
+        <a id="vscode-install">{% include '.icons/octicons/vscode-16.svg' %}{{ '添加到 VS Code' if zh else 'Add to VS Code' }}</a>
+        <button data-copy="endpoint">{% include '.icons/octicons/copy-16.svg' %}{{ '复制 MCP 地址' if zh else 'Copy MCP URL' }}</button>
+      </div>
+    </details>
+  </nav>
+</header>

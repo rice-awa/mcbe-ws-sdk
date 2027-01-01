@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "overrides/**"
       - "mkdocs.yml"
       - "src/mcbe_ws_sdk/**"
       - "pyproject.toml"

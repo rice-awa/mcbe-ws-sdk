@@ -123,7 +123,7 @@ has the complete setup. In a multiplayer world, key your per-player state by
 | Trace requests and diagnose errors                    | [Diagnostics](docs/diagnostics.md)             |
 | Inspect message fields and transport limits           | [V2 protocol](docs/protocol-v2.md)             |
 | Upgrade from 0.2.x or roll back a deployment          | [Migration](docs/migration.md)                 |
-| Look up classes, methods and parameters               | [API reference](docs/reference.md)             |
+| Look up classes, methods and parameters               | [API reference](https://rice-awa.github.io/mcbe-ws-sdk/reference/)             |
 
 ## Good to know
 
