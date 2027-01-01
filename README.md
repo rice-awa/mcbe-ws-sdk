@@ -17,10 +17,18 @@ interactive experience, and connect it to the model services, message systems
 and application state you already use. Your host controls authentication and
 authorization.
 
-The SDK and the addon talk over **V2 (MCBEWS/2)**, which supports capability
-calls in both directions, notifications, metadata and request streams. The SDK,
-the addon and the protocol are versioned independently; [migration](docs/migration.md#version-numbers)
-lists the current values.
+Minecraft connects to the Python server over its native WebSocket interface.
+The SDK and addon use **[MCBEWS/2](docs/protocol-v2.md)** over that connection.
+This custom protocol supports calls in both directions, notifications, metadata
+and streaming responses.
+
+MCBEWS/2 borrows the request and response model from JSON-RPC. The caller
+specifies a method and its arguments. The reply carries the same request ID
+and either a result or an error. The two protocols use different message formats
+and are not directly compatible.
+
+The SDK, addon and protocol are versioned independently. See the
+[migration guide](docs/migration.md#version-numbers) for current versions.
 
 [Read the docs](https://rice-awa.github.io/mcbe-ws-sdk/) · [Get started](docs/getting-started.md) · [Explore the example](examples/addon-server/README.md)
 
@@ -52,7 +60,7 @@ Minecraft world (companion addon) ←── /wsserver ──→ Python app (Mcbe
   and inventory snapshots, echo, streams and world commands. Run the demo first,
   then swap in your own handlers.
 
-## Run your first player snapshot
+## Get your first player snapshot
 
 Download `mcbe-ws-sdk-integration.zip` from
 [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases). Install the wheel

@@ -14,7 +14,12 @@
 消息分片以及断连后的任务清理。你可以用它编写聊天机器人、游戏工具和自定义交互，
 也可以接入自己的模型服务、消息系统或管理后台；认证、授权和业务状态由应用自行掌握。
 
-SDK 与附加包之间使用 **V2 协议（MCBEWS/2）**通信，支持双向能力调用、通知、元数据和请求流。
+Minecraft 通过原生 WebSocket 连接到 Python 服务。SDK 和附加包在这条连接上使用自定义协议
+**[MCBEWS/2](docs/protocol-v2.zh.md)**，支持双向调用、通知、元数据和流式传输。
+
+MCBEWS/2 借鉴了 JSON-RPC 的请求与响应方式：调用方指定方法名和参数，接收方在回复中沿用
+同一个请求编号，返回结果或错误。两种协议的消息格式不同，不能直接互通。
+
 SDK、附加包和协议各自独立编号，当前版本见[迁移指南](docs/migration.zh.md#版本号分别表示什么)。
 
 [浏览文档](https://rice-awa.github.io/mcbe-ws-sdk/zh/) · [快速开始](docs/getting-started.zh.md) · [查看示例](examples/addon-server/README.zh.md)
@@ -32,7 +37,7 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
   或等待附加包返回结果。处理器等待期间，SDK 仍会继续读取消息，并把回复对应到各自的请求。
 - **让 Python 与附加包双向调用。** 双方都可以注册能力、发起请求和发送通知，
   并用元数据携带调用上下文。扩展游戏侧功能时，沿用同一套请求机制即可。
-- **随产生随接收数据。** 请求流可以正常结束，也可以中途取消。较大的数据项会先分片传输再重组，
+- **逐项接收流式数据。** 请求流可以正常结束，也可以中途取消。较大的数据项会先分片传输再重组，
   你的代码拿到的始终是完整的数据项。
 - **让每名玩家的交互互不干扰。** 每条消息都带有发送者。同一玩家的处理按顺序执行，
   不同玩家可以各自推进，因此可以按连接和发送者保存应用上下文。
@@ -41,7 +46,7 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
 - **从可运行的示例起步。** 默认附加包已经提供玩家和背包快照、回声、流和世界命令。
   先运行示例，再逐步换成自己的处理器。
 
-## 运行第一个玩家快照
+## 获取第一份玩家快照
 
 从 [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases) 下载并解压
 `mcbe-ws-sdk-integration.zip`。使用 Python 3.11+ 安装其中的 wheel，无需安装 Node.js。
@@ -59,9 +64,8 @@ Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`，快照会出
 
 ## 集成到自己的应用
 
-要在自己的应用里使用 SDK，可以从一个钩子开始。下面的宿主监听 `!inv`，
-向附加包查询发言玩家的背包，再把结果打印到终端。请求编号、发送、超时，
-以及把回复对应到请求，这些都由 SDK 完成：
+下面的示例用一个钩子监听玩家消息。收到 `!inv` 后，它会向附加包查询发言玩家的背包，
+再把结果打印到终端。SDK 负责为请求分配编号、发送请求、匹配回复和处理超时：
 
 ```python
 import asyncio
@@ -121,5 +125,5 @@ mkdocs build --strict
 python tools/format.py --check
 ```
 
-跨语言测试需要 Node.js 22 和 addon 的 TypeScript 依赖，请先执行前面的 `npm ci --prefix addon`。
+跨语言测试需要 Node.js 22 和 addon 的 TypeScript 依赖，请先执行 `npm ci --prefix addon`。
 缺少这些工具时，普通 pytest 会跳过依赖它们的用例；设置 `MCBE_REQUIRE_CROSS_LANGUAGE=1` 后，缺少工具会直接判为失败。
