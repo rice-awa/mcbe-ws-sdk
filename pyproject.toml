@@ -65,6 +65,7 @@ include = [
     "addon/README.zh.md",
     "README.md",
     "README.zh.md",
+    "docs/assets/banner.svg",
     "CHANGELOG.md",
     "LICENSE",
     "pyproject.toml",

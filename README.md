@@ -1,36 +1,35 @@
-# mcbe-ws-sdk
+<h1 align="center">
+  <img src="docs/assets/banner.svg" width="100%" alt="mcbe-ws-sdk">
+</h1>
 
-[![Languages](https://img.shields.io/badge/Languages-中文-blue?style=flat-square)](./README.zh.md)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=flat-square)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](./LICENSE)
+<p align="center"><strong>Bring your Python ideas into Minecraft Bedrock Edition.</strong></p>
 
-**Bring your Python ideas into Minecraft Bedrock Edition.**
+<p align="center">
+  <a href="./README.zh.md"><img alt="Languages: 中文" src="https://img.shields.io/badge/Languages-中文-blue?style=flat-square"></a>
+  <img alt="Minecraft Bedrock" src="https://img.shields.io/badge/Minecraft-Bedrock-338555?style=flat-square">
+  <a href="https://www.python.org/"><img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-blue?style=flat-square&amp;logo=python&amp;logoColor=white"></a>
+  <a href="addon/README.md"><img alt="TypeScript addon" src="https://img.shields.io/badge/TypeScript-Addon-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white"></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green?style=flat-square"></a>
+</p>
 
-`mcbe-ws-sdk` is a general-purpose WebSocket gateway SDK for Minecraft Bedrock.
-Use familiar async Python to respond to chat commands, inspect player inventories,
-connect addon capabilities to your services or consume data as a stream.
+<p align="center">
+  <a href="docs/getting-started.md">🚀&nbsp;Start</a> ·
+  <a href="examples/addon-server/README.md">🧩&nbsp;Demo</a> ·
+  <a href="https://rice-awa.github.io/mcbe-ws-sdk/">📖&nbsp;Docs</a> ·
+  <a href="https://github.com/rice-awa/mcbe-ws-sdk/releases">📦&nbsp;Download</a>
+</p>
 
-The project includes a Python SDK and a companion TypeScript addon. Together they
-manage connections, protocol negotiation, request correlation, fragmentation and
-cleanup when a connection ends. Build a chat bot, a game utility or your own
-interactive experience, and connect it to the model services, message systems
-and application state you already use. Your host controls authentication and
-authorization.
+`mcbe-ws-sdk` is a WebSocket gateway SDK for Minecraft Bedrock Edition.
+Use async Python to respond to chat commands and inspect player inventories,
+or let your in-game addon call your existing services.
 
-Minecraft connects to the Python server over its native WebSocket interface.
-The SDK and addon use **[MCBEWS/2](docs/protocol-v2.md)** over that connection.
-This custom protocol supports calls in both directions, notifications, metadata
-and streaming responses.
-
-MCBEWS/2 borrows the request and response model from JSON-RPC. The caller
-specifies a method and its arguments. The reply carries the same request ID
-and either a result or an error. The two protocols use different message formats
-and are not directly compatible.
+The Python SDK and companion TypeScript addon use **[MCBEWS/2](docs/protocol-v2.md)**
+for two-way calls, notifications and streaming. The SDK manages connections,
+matches replies to requests, and splits and reassembles large messages.
+Your app handles authentication, authorization and application state.
 
 The SDK, addon and protocol are versioned independently. See the
 [migration guide](docs/migration.md#version-numbers) for current versions.
-
-[Read the docs](https://rice-awa.github.io/mcbe-ws-sdk/) · [Get started](docs/getting-started.md) · [Explore the example](examples/addon-server/README.md)
 
 ```text
 Minecraft world (companion addon) ←── /wsserver ──→ Python app (McbeServer)
@@ -69,6 +68,9 @@ follow the [pack replacement steps](docs/migration.md#replace-addon). For a
 first install, import `mc-ws-sdk-base.mcaddon` (or the full
 `mc-ws-sdk.mcaddon`), enable **Experiments → Beta APIs** and activate the pack
 in the target world.
+
+In Minecraft **Settings**, turn **Enable WebSockets** on and **Require Encrypted Websockets** off.
+The example server uses plain WS, so connect only on your own machine or a trusted network.
 
 Start `python server.py`, then run `/wsserver 127.0.0.1:8080` in Minecraft on
 the same machine. When the Python terminal prints `READY_V2`, say `!player`

@@ -52,7 +52,9 @@ python -m pip install ./mcbe_ws_sdk-0.4.5-py3-none-any.whl
 python server.py
 ```
 
-In the game, run:
+In Minecraft **Settings**, turn **Enable WebSockets** on and **Require Encrypted Websockets** off.
+The example server uses plain WS, so connect only on your own machine or a trusted network.
+Then run this command in the game:
 
 ```text
 /wsserver 127.0.0.1:8080

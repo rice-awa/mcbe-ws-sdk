@@ -1,28 +1,32 @@
-# mcbe-ws-sdk
+<h1 align="center">
+  <img src="docs/assets/banner.svg" width="100%" alt="mcbe-ws-sdk">
+</h1>
 
-[![Languages](https://img.shields.io/badge/Languages-English-blue?style=flat-square)](./README.md)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=flat-square)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](./LICENSE)
+<p align="center"><strong>用 Python，为 Minecraft 基岩版创造更多玩法。</strong></p>
 
-**用 Python，为 Minecraft 基岩版创造更多玩法。**
+<p align="center">
+  <a href="./README.md"><img alt="Languages: English" src="https://img.shields.io/badge/Languages-English-blue?style=flat-square"></a>
+  <img alt="Minecraft Bedrock" src="https://img.shields.io/badge/Minecraft-Bedrock-338555?style=flat-square">
+  <a href="https://www.python.org/"><img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-blue?style=flat-square&amp;logo=python&amp;logoColor=white"></a>
+  <a href="addon/README.zh.md"><img alt="TypeScript addon" src="https://img.shields.io/badge/TypeScript-Addon-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white"></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green?style=flat-square"></a>
+</p>
 
-`mcbe-ws-sdk` 是面向 Minecraft 基岩版（Bedrock）的通用 WebSocket 网关 SDK。
-从响应一条聊天指令、查询玩家背包，到让附加包调用 Python 服务、持续返回流式数据，
-你都可以通过熟悉的异步代码把游戏世界与自己的应用连接起来。
+<p align="center">
+  <a href="docs/getting-started.zh.md">🚀&nbsp;快速开始</a> ·
+  <a href="examples/addon-server/README.zh.md">🧩&nbsp;示例</a> ·
+  <a href="https://rice-awa.github.io/mcbe-ws-sdk/zh/">📖&nbsp;文档</a> ·
+  <a href="https://github.com/rice-awa/mcbe-ws-sdk/releases">📦&nbsp;下载</a>
+</p>
 
-项目提供 Python SDK 和配套的 TypeScript 附加包，管理连接、协议协商、请求与回复配对、
-消息分片以及断连后的任务清理。你可以用它编写聊天机器人、游戏工具和自定义交互，
-也可以接入自己的模型服务、消息系统或管理后台；认证、授权和业务状态由应用自行掌握。
+`mcbe-ws-sdk` 是面向 Minecraft 基岩版的 WebSocket 网关 SDK。你可以用异步 Python
+响应聊天指令、查询玩家背包，也可以让游戏里的附加包调用你已有的服务。
 
-Minecraft 通过原生 WebSocket 连接到 Python 服务。SDK 和附加包在这条连接上使用自定义协议
-**[MCBEWS/2](docs/protocol-v2.zh.md)**，支持双向调用、通知、元数据和流式传输。
-
-MCBEWS/2 借鉴了 JSON-RPC 的请求与响应方式：调用方指定方法名和参数，接收方在回复中沿用
-同一个请求编号，返回结果或错误。两种协议的消息格式不同，不能直接互通。
+Python SDK 与配套的 TypeScript 附加包通过 **[MCBEWS/2](docs/protocol-v2.zh.md)**
+双向调用、发送通知和传输流式数据。SDK 负责管理连接、匹配请求与回复、拆分和重组消息。
+认证、授权和业务状态由你的应用管理。
 
 SDK、附加包和协议各自独立编号，当前版本见[迁移指南](docs/migration.zh.md#版本号分别表示什么)。
-
-[浏览文档](https://rice-awa.github.io/mcbe-ws-sdk/zh/) · [快速开始](docs/getting-started.zh.md) · [查看示例](examples/addon-server/README.zh.md)
 
 ```text
 Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应用（McbeServer）
@@ -54,6 +58,9 @@ Minecraft 世界（配套附加包） ←── /wsserver ──→ Python 应�
 首次安装时，将 `mc-ws-sdk-base.mcaddon`（或完整的
 `mc-ws-sdk.mcaddon`）导入 Minecraft，在目标世界开启
 **实验 → 测试版 API（Beta APIs）** 并启用附加包。
+
+打开 Minecraft 的**设置**，开启 **「启用 WebSocket」**，关闭 **「需要加密的 WebSocket」**。
+示例服务器使用明文 WS，请只在本机或可信网络中连接。
 
 运行 `python server.py`，再在同一台机器的 Minecraft 中执行 `/wsserver 127.0.0.1:8080`。
 Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`，快照会出现在终端。

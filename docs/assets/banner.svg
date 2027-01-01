@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="448" viewBox="0 0 384 112" shape-rendering="crispEdges">
+  <title>MCBE WS SDK</title>
+  <desc>A treasure chest and a terminal exchange packets across a mountain lake at sunset.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#263584"/><stop offset=".34" stop-color="#6767c6"/>
+      <stop offset=".66" stop-color="#e488ac"/><stop offset="1" stop-color="#ffc87e"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#fb978f"/><stop offset=".35" stop-color="#9766b4"/><stop offset="1" stop-color="#244681"/>
+    </linearGradient>
+    <path id="star" d="M-1-3h2v2h2v2H1v2h-2V1h-2v-2h2z"/>
+    <g id="cloud">
+      <path fill="#ffafaf" d="M0 0h12v-3h8v-3h16v4h11v2h9v2H0zm59 0h6v2h-6z"/>
+      <path fill="#ffe4af" d="M0 1h43v1H0zm20-7h16v1H20z"/>
+    </g>
+    <g id="fir">
+      <path fill="#332345" d="M-3-20h6V0h-6z"/>
+      <path fill="#151e42" d="M-2-43h4v6h3v6h3v5H5v3h6v6H8v3h6v5h3v4H4v-2h-6v3h-14v-6h4v-5h5v-2h-4v-6h5v-4h-2v-5h4v-5h2z"/>
+      <path fill="#105166" d="M-2-43h4v6h3v6h3v3H1v-3h-4v-6h1zm1 17h6v3h6v4H2v-3h-6v-2h3zm3 10h6v2h6v5H7v-2H2z"/>
+      <path fill="#23a183" d="M0-43h2v6H0zm2 6h3v4H2zm3 14h6v2H5zm3 9h6v2H8z"/>
+    </g>
+    <g id="bank">
+      <path fill="#231d3d" d="M0 78h42v7h48v8h14v9h13v10H0z"/>
+      <path fill="#583552" d="M12 83h19v8h11v-4h45v8h14v9h12v8H90v-7H79v-6H62v7H50v-8H31v-4H12z"/>
+      <path fill="#945055" d="M37 91h6v4h-6zm19 3h9v3h-9zm19-3h10v6h-5v-3h-5zm14 9h7v3h-7zm15 6h6v5h-6zm-36-2h5v4h-5z"/>
+      <path fill="#11635c" d="M0 78h42v7h48v8h14v9h13v6h-8v-3h-7v-6H91v-3h-5v-6H70v3h-9v-4H48v3h-7v-8H21v3H0z"/>
+      <path fill="#5aba56" d="M0 78h42v7h48v4H67v-2H47v2h-5v-5h-5v-3H0zm87 15h17v4H87zm14 9h16v3h-16z"/>
+      <path fill="#cfee69" d="M27 78h15v2H27zm39 7h24v2H66zm27 8h11v2H93zm14 9h10v2h-10z"/>
+      <use xlink:href="#fir" transform="translate(38 78) scale(1.25)"/>
+      <use xlink:href="#fir" transform="translate(10 80) scale(1.9)"/>
+      <path fill="#19223c" d="M0 75h16v7h8v-6h3v9h5v3h8v6h8v6h6v6h10v6H0z"/>
+      <path fill="#2a9667" d="M18 84v-4h3v4h4v-8h3v8h4v-3h3v6H22v-3zm17 7h6v-7h2v6h4v-2h3v7H38v-2h-3zm16 8h5v-3h3v7h-8z"/>
+      <path fill="#ffad4b" d="M22 74h6v4h-6zm19 7h4v4h-4zm12 14h4v4h-4z"/>
+    </g>
+    <!-- Pixel lettering stays the same on any host, without a web font. -->
+    <path id="s" d="M1 0h6v2H2v1h4v1h1v3H6v1H0V6h5V5H1V4H0V1h1z"/>
+    <g id="mcbe">
+      <path d="M0 8V0h2v1h1v2h2V1h1V0h2v8H6V4H5v2H3V4H2v4zM10 0h5v1h1v2h-2V2h-3v4h3V5h2v2h-1v1h-5V7H9V1h1z"/>
+      <path fill-rule="evenodd" d="M17 0h6v1h1v2h-1v2h1v2h-1v1h-6zM19 2v1h3V2zM19 5v1h3V5z"/>
+      <path d="M25 0h6v2h-4v1h3v2h-3v1h4v2h-6z"/>
+    </g>
+    <g id="ws">
+      <path d="M35 0h2v5h1V3h3v2h1V0h2v7h-1v1h-3V6h-1v2h-3V7h-1z"/>
+      <use xlink:href="#s" x="45"/>
+    </g>
+    <g id="sdk">
+      <use xlink:href="#s" x="56"/>
+      <path fill-rule="evenodd" d="M64 0h5v1h1v1h1v4h-1v1h-1v1h-5zM66 2v4h3V2z"/>
+      <path d="M72 0h2v3h1V2h1V0h3v2h-1v1h-1v2h1v1h1v2h-3V6h-1V5h-1v3h-2z"/>
+    </g>
+    <g id="wordmark">
+      <use xlink:href="#mcbe"/><use xlink:href="#ws"/><use xlink:href="#sdk"/>
+    </g>
+  </defs>
+
+  <!-- Twilight over the valley -->
+  <path fill="url(#sky)" d="M0 0h384v83H0z"/>
+  <g fill="#fffbd5">
+    <path d="M8 9h2v2H8zm33 6h1v1h-1zm43-7h2v2h-2zm21 10h1v1h-1zm31-11h1v1h-1zm31 13h2v2h-2zm15-10h1v1h-1zm51 6h2v2h-2zm44-9h1v1h-1zm17 11h2v2h-2zm36-8h1v1h-1zm38-4h2v2h-2z"/>
+    <use xlink:href="#star" x="62" y="21"/><use xlink:href="#star" x="120" y="13"/>
+    <use xlink:href="#star" x="202" y="17"/><use xlink:href="#star" x="257" y="12"/>
+    <use xlink:href="#star" x="316" y="24"/><use xlink:href="#star" x="350" y="14"/>
+  </g>
+  <path fill="#ffcf81" opacity=".45" d="M176 58h32v24h-32z"/>
+  <path fill="#fff3b0" d="M181 63h22v19h-22z"/>
+  <use xlink:href="#cloud" x="10" y="39"/><use xlink:href="#cloud" x="308" y="38"/>
+  <use xlink:href="#cloud" transform="translate(129 61) scale(.7)"/>
+  <use xlink:href="#cloud" transform="translate(258 62) scale(-.65 .65)"/>
+  <path fill="#9863a0" d="M0 82V57h50v-7h12v-8h12v6h8v8h14v8h22v-5h11v6h10v5h13v5h16v7h46v-6h18v-6h13v-5h12v-5h11v4h23v-9h11v-9h9v-4h11v7h9v7h53v26z"/>
+  <path fill="#ffd6b3" d="M50 50h12v-8h12v6h8v6H71v-3h-5v5h-5v-3H50zm252-4h9v-4h11v7h9v4h-14v-4h-6v4h-9z"/>
+  <path fill="#494889" d="M0 82V48h38v8h39v7h24v6h20v5h22v4h12v4zm384 0V53h-47v4h-38v8h-19v4h-17v4h-20v5h-17v4z"/>
+  <path fill="url(#lake)" d="M0 82h384v30H0z"/>
+  <path fill="#ffdd97" d="M166 82h52v1h-52zm11 3h25v1h-25zm10 3h23v1h-23zm-14 4h15v1h-15zm20 0h8v1h-8zm-8 4h12v2h-12zm-6 6h10v1h-10zm11 5h8v1h-8z"/>
+  <path fill="#f8acb9" d="M125 86h18v1h-18zm20 5h13v1h-13zm-29 6h24v1h-24zm39 7h11v1h-11zm55-11h9v1h-9zm15-7h23v1h-23zm9 13h24v1h-24zm-19 6h13v1h-13z"/>
+  <path fill="#283462" d="M0 61h59v4h23v6h13v4h10v4h22v3h14v3h-29v3h10v2H0zm384 3h-74v4h-9v4h-17v3h-6v4h-19v3h-17v2h32v3h-12v2h122z"/>
+  <use xlink:href="#bank"/><use xlink:href="#bank" transform="translate(384) scale(-1 1)"/>
+
+  <!-- Inventory chest -->
+  <g transform="translate(52 60)">
+    <path fill="#261731" d="M0 0h32v25H0z"/>
+    <path fill="#e88728" d="M2 2h28v6H2zm0 9h28v12H2z"/>
+    <path fill="#ffcd4b" d="M2 2h28v2H2zm2 10h24v2H4zm1 6h7v2H5z"/>
+    <path fill="#914328" d="M2 4h3v4H2zm0 7h3v10h25v2H2zm15 4h11v2H17z"/>
+    <path fill="#361d32" d="M12 6h8v10h-8z"/>
+    <path fill="#b2c6d4" d="M14 7h4v7h-4z"/><path fill="#fff8db" d="M14 7h4v3h-4z"/>
+  </g>
+  <!-- Python terminal -->
+  <g transform="translate(298 56)">
+    <path fill="#151731" d="M0 0h36v25H22v2h7v2H7v-2h7v-2H0z"/>
+    <path fill="#91adce" d="M2 2h32v21H2z"/><path fill="#e7f5ff" d="M2 2h32v2H4v17H2z"/>
+    <path fill="#103251" d="M5 5h26v15H5z"/>
+    <path fill="#5bffdb" d="M9 8h3v2h2v1h2v3h-2v1h-2v2H9v-3h2v-3H9zm9 7h8v2h-8zm11 6h3v1h-3z"/>
+  </g>
+  <g fill="#fff9b4">
+    <use xlink:href="#star" x="82" y="52"/><use xlink:href="#star" x="338" y="53"/>
+    <path d="M50 57h2v2h-2zm46 27h2v2h-2zm192-2h2v2h-2zm13-32h2v2h-2z"/>
+  </g>
+  <!-- Packets travel in both directions. -->
+  <path stroke="#ffe091" stroke-width="2" stroke-dasharray="4 5" d="M91 70h54"/>
+  <path fill="#fff7ba" d="M145 65h3v2h2v2h3v2h-3v2h-2v2h-3v-4h-4v-2h4z"/>
+  <path stroke="#65ffeb" stroke-width="2" stroke-dasharray="4 5" d="M293 70h-54"/>
+  <path fill="#acfff3" d="M239 65h-3v2h-2v2h-3v2h3v2h2v2h3v-4h4v-2h-4z"/>
+
+  <g transform="translate(89.3 28) scale(2.6)">
+    <use xlink:href="#wordmark" fill="#141533" stroke="#141533" stroke-width="1.8" y="1.6"/>
+    <use xlink:href="#wordmark" fill="#141533" stroke="#141533" stroke-width="1.8"/>
+    <use xlink:href="#wordmark" fill="#85a6cf" y=".85"/>
+    <use xlink:href="#mcbe" fill="#fffdf2"/>
+    <use xlink:href="#ws" fill="#148cad" y=".85"/><use xlink:href="#ws" fill="#61ffea"/>
+    <use xlink:href="#sdk" fill="#fffdf2"/>
+  </g>
+</svg>

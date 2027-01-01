@@ -45,7 +45,8 @@ python -m pip install ./mcbe_ws_sdk-0.4.5-py3-none-any.whl
 python server.py
 ```
 
-在游戏中执行：
+打开 Minecraft 的**设置**，开启 **「启用 WebSocket」**，关闭 **「需要加密的 WebSocket」**。
+示例服务器使用明文 WS，请只在本机或可信网络中连接。然后在游戏中执行：
 
 ```text
 /wsserver 127.0.0.1:8080
