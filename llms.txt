@@ -1,0 +1,40 @@
+# mcbe-ws-sdk
+
+> Generic WebSocket gateway SDK for Minecraft Bedrock Edition
+
+The Python SDK and companion TypeScript addon speak MCBEWS/2: a WebSocket
+gateway for Minecraft Bedrock Edition with two-way capability calls,
+notifications, streaming and byte-safe command chunking. A host built on
+`McbeServer` handles authentication, authorization and application state;
+the SDK handles transport, negotiation, request matching and fragmentation.
+
+## Documentation
+
+- [Home](https://rice-awa.github.io/mcbe-ws-sdk/): A WebSocket SDK for Minecraft Bedrock Edition.
+- [Getting Started](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/): Install the Python SDK, import the matching addon, and type !player in Minecraft.
+- [Architecture](https://rice-awa.github.io/mcbe-ws-sdk/architecture/): The SDK is a general-purpose WebSocket gateway.
+- [Extension Authors](https://rice-awa.github.io/mcbe-ws-sdk/extension-authors/): An extension only registers handlers.
+- [Protocol (MCBEWS/2)](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/): The current SDK and companion addon use V2 (MCBEWS/2).
+- [Diagnostics](https://rice-awa.github.io/mcbe-ws-sdk/diagnostics/): Diagnostics cover a connection from transport setup through protocol negotiation and request processing to shutdown.
+- [Native Events](https://rice-awa.github.io/mcbe-ws-sdk/native-events/): Use subscribe_typed to receive a validated event body or subscribe to inspect the complete packet.
+- [Native Event Packet Examples](https://rice-awa.github.io/mcbe-ws-sdk/native-event-packets/): Each example is a complete WebSocket message you can copy into a JSON parser.
+- [Migration](https://rice-awa.github.io/mcbe-ws-sdk/migration/): Use this guide to switch a deployment or migrate a host from the retired V1 API.
+
+## 中文文档
+
+- [用 Python 连接 Minecraft](https://rice-awa.github.io/mcbe-ws-sdk/zh/): 面向 Minecraft 基岩版的 WebSocket SDK。用 Python 监听玩家事件、执行游戏命令，实时接收游戏数据。
+- [快速开始](https://rice-awa.github.io/mcbe-ws-sdk/zh/getting-started/): 安装 Python SDK、导入同一构建的附加包，然后在 Minecraft 聊天框输入 !player。
+- [架构](https://rice-awa.github.io/mcbe-ws-sdk/zh/architecture/): SDK 是通用的 WebSocket 网关，负责传输、协议协商、把回复对应到请求、任务生命周期、分片， 以及不超出字节预算的消息投递。授权、历史记录和业务状态则由宿主负责。
+- [扩展作者指南](https://rice-awa.github.io/mcbe-ws-sdk/zh/extension-authors/): 扩展只需要注册处理函数。待回复请求表、线格式编号和分片状态都由 SDK 维护，不需要你操心。
+- [MCBEWS/2 协议](https://rice-awa.github.io/mcbe-ws-sdk/zh/protocol-v2/): 当前 SDK 与配套附加包使用 V2 协议（MCBEWS/2）。
+- [追踪与数据包诊断](https://rice-awa.github.io/mcbe-ws-sdk/zh/diagnostics/): 诊断会覆盖一条连接从传输建立、协议协商、请求处理到关闭的全过程。
+- [原生事件与业务拦截](https://rice-awa.github.io/mcbe-ws-sdk/zh/native-events/): 用 subscribe_typed 接收经过校验的事件体，用 subscribe 查看完整数据包。
+- [原生事件数据包模板](https://rice-awa.github.io/mcbe-ws-sdk/zh/native-event-packets/): 以下 JSON 来自 2026 年 12 月 23 日至 27 日的实机记录（北京时间），覆盖 16 种已收到的原生事件。每个代码块都是一条完整的 WebSocket 消息，可以直接解析。要订阅这些事件，请参阅原生事件与业务拦截。
+- [升级到当前 SDK](https://rice-awa.github.io/mcbe-ws-sdk/zh/migration/): 本指南适用于切换部署或从已停用的 V1 API 迁移。当前 SDK 使用 MCBEWS/2， 服务入口只保留 McbeServer。部署时优先使用同一次构建的 Python wheel 和附加包。
+
+## Optional
+
+- [API reference](https://rice-awa.github.io/mcbe-ws-sdk/reference/): Classes, methods and parameters
+- [Full documentation](https://rice-awa.github.io/mcbe-ws-sdk/llms-full.txt): every page above as one Markdown file
+- [Source](https://github.com/rice-awa/mcbe-ws-sdk): Python SDK, addon and examples
+- [Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases): matching wheel and addon downloads

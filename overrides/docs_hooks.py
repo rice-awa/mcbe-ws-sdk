@@ -1,5 +1,6 @@
 """Share the API reference across languages and export articles for Markdown readers."""
 
+import shutil
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -7,6 +8,17 @@ from bs4 import BeautifulSoup
 from markdownify import markdownify
 from mkdocs.structure.nav import Link, Navigation
 from mkdocs.structure.pages import Page
+
+ROOT = Path(__file__).resolve().parents[1]
+# Committed by tools/gen_llms.py; documentation MCP servers read them from the site root.
+LLMS_FILES = ("llms.txt", "llms-full.txt")
+
+
+def on_post_build(config, **kwargs) -> None:
+    for name in LLMS_FILES:
+        source = ROOT / name
+        if source.is_file():
+            shutil.copyfile(source, Path(config["site_dir"]) / name)
 
 
 def on_nav(nav: Navigation, **kwargs) -> None:

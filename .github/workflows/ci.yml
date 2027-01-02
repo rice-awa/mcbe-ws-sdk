@@ -15,6 +15,7 @@ jobs:
       - run: ruff check --no-cache src tests examples tools
       - run: mypy --no-incremental src
       - run: python tools/generate_v2_assets.py --check
+      - run: python tools/gen_llms.py --check
       - run: python tools/check_protocol_names.py
   python:
     runs-on: ubuntu-latest

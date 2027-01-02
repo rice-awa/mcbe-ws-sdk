@@ -1,0 +1,4450 @@
+# mcbe-ws-sdk
+
+> Generic WebSocket gateway SDK for Minecraft Bedrock Edition
+
+# Connect Minecraft to **Python**
+
+A WebSocket SDK for Minecraft Bedrock Edition. Handle player events, run commands, and stream data from your world.
+
+<!-- example -->
+
+```python
+import asyncio
+from mcbe_ws_sdk import McbeServer, NoOpHook
+
+
+class PingHook(NoOpHook):
+    async def on_player_message(
+        self, state, event, parsed=None
+    ):
+        if event.message.strip() == "!ping":
+            await state.command_client.run("say Pong!")
+
+
+server = McbeServer(hook=PingHook())
+asyncio.run(server.run_lifetime("127.0.0.1", 8080))
+```
+
+<!-- setup -->
+
+## Try the example {#try-it}
+
+[Install the SDK and matching addon](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/), enable **Experiments → Beta APIs** in the target world, and activate the pack. Without Beta APIs its scripts won't load. Save the example as `server.py` and run `python server.py` on the same machine as Minecraft.
+
+With [WebSockets enabled](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/#run-player), run `/wsserver 127.0.0.1:8080` in the game. After negotiation, type `!ping` in chat. The server runs `say Pong!` so everyone in the world can see the reply.
+
+This local example accepts a single command. Your host decides which players can use commands and manages application state. For more examples, [try the addon server](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/#commands-in-the-examples).
+
+## Build your host
+
+Start with the [connection lifecycle](https://rice-awa.github.io/mcbe-ws-sdk/architecture/), then [subscribe to native events](https://rice-awa.github.io/mcbe-ws-sdk/native-events/) or [add a capability](https://rice-awa.github.io/mcbe-ws-sdk/extension-authors/). The SDK defaults to negotiating [MCBEWS/2](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/) with the addon before dispatching player messages. The wire protocol and SDK versions are independent.
+
+If a request fails, [trace it through the gateway](https://rice-awa.github.io/mcbe-ws-sdk/diagnostics/). When upgrading, [check which SDK and addon to install together](https://rice-awa.github.io/mcbe-ws-sdk/migration/).
+
+# Getting started
+
+Install the Python SDK, import the matching addon, and type `!player` in
+Minecraft. The Python terminal will show a read-only snapshot of the player who
+sent the message.
+
+## Download a matching wheel and addon
+
+You need Python 3.11+ and a Bedrock world that allows commands and supports
+`/wsserver`. The addon targets Minecraft engine 1.26.30; see the
+[addon requirements](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#requirements)
+for the Script API versions.
+
+For a tagged release, download and extract `mcbe-ws-sdk-integration.zip`
+from [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases).
+For a development revision, download `mcbe-ws-sdk-integration` under **Artifacts**
+in its successful [CI run](https://github.com/rice-awa/mcbe-ws-sdk/actions).
+Keep the wheel and addon from the same download.
+`build-info.json` lists the source revision, versions and pack variants.
+
+| File | Use |
+| --- | --- |
+| `mc-ws-sdk-base.mcaddon` | Two read-only snapshots. Choose this for the first run. |
+| `mc-ws-sdk.mcaddon` | Both snapshots, plus `demo.echo`, `demo.ticks` and `run_world_command`. |
+| `mcbe_ws_sdk-*.whl` | The Python SDK. Pip resolves its runtime dependencies. |
+| `server.py` | The standalone `!player` example. |
+
+## Import the pack and enable Beta APIs {#world-setup}
+
+If MCBE-WS-SDK is already installed, [replace it](https://rice-awa.github.io/mcbe-ws-sdk/migration/#replace-addon)
+and continue to [Run `!player`](#run-player). This also applies when switching
+pack variants. For a first install:
+
+1. Import **one** of the two `.mcaddon` files into Minecraft.
+2. Open the **target world** settings. Under **Experiments**, enable **Beta APIs**.
+3. Activate the behavior pack and its companion resource pack if prompted.
+4. Enter the world. Without Beta APIs the scripts never load, so negotiation
+   times out.
+
+Enabling experiments can make a world ineligible for some achievements. Use a
+dedicated test world when possible.
+
+## Run `!player` {#run-player}
+
+In the extracted directory, create and activate a virtual environment. Install
+the wheel using its actual filename:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install ./mcbe_ws_sdk-0.4.5-py3-none-any.whl
+python server.py
+```
+
+In Minecraft **Settings**, turn **Enable WebSockets** on and **Require Encrypted Websockets** off.
+The example server uses plain WS, so connect only on your own machine or a trusted network.
+Then run this command in the game:
+
+```text
+/wsserver 127.0.0.1:8080
+```
+
+When the Python terminal prints `READY_V2`, type `!player` in chat.
+Look for a `Snapshot:` line in the **Python terminal**, with the sender's
+name, health, tags, coordinates, dimension and game mode. The example sends
+no chat reply. Press `Ctrl+C` in the terminal to stop the server.
+
+The server listens on `127.0.0.1:8080` by default. If Python and Minecraft
+are on different devices, start with `python server.py --host 0.0.0.0 --port 8080`.
+Use the Python machine's LAN IP in `/wsserver` and allow the port through
+its firewall. The example has no authentication; use it on a trusted network.
+
+## Serve WSS from your Python app {#serve-wss}
+
+Plain WebSocket is the default. For direct WSS, load a PEM certificate chain
+and its private key into a server-side TLS context and pass it to the SDK:
+
+```python
+import asyncio
+import ssl
+
+from mcbe_ws_sdk import GatewaySettings, McbeServer, WebsocketTransportConfig
+
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain("fullchain.pem", "privkey.pem")
+settings = GatewaySettings(websocket=WebsocketTransportConfig(ssl_context=tls))
+asyncio.run(McbeServer(settings=settings).run_lifetime())
+```
+
+That port now accepts WSS only. Use a certificate that the game device trusts
+and a connection hostname that matches it. TLS doesn't change MCBEWS/2 or
+enable Minecraft's separate `enableencryption` mechanism. Verify the target game
+client reaches `READY_V2` over WSS before relying on it.
+
+## Build from source or run the other examples
+
+If the artifact is unavailable or you're changing the addon, use the same
+checkout for Python and the packs. This path also needs Node.js 22. If
+`addon/.env` is missing, copy `addon/.env.example` to `addon/.env` before building.
+
+```bash
+python -m pip install -e .
+npm ci --prefix addon
+npm --prefix addon run mcaddon:base
+python examples/player-snapshot/server.py
+```
+
+Use `npm --prefix addon run mcaddon:production` instead for the default pack.
+The archive appears in `addon/dist/packages/`. Both build commands clear
+`addon/dist/` first, so copy the previous archive out before building the
+other variant. Follow the [same world setup](#world-setup) for either pack.
+
+For the broader examples, use `python examples/basic-server/server.py` for
+native commands or `python examples/addon-server/server.py` for capabilities
+and streams. Both still need the companion pack for negotiation.
+Use the default pack to try **all** addon example commands. Pass
+`--host` and `--port` for a different address, or `--log-level DEBUG`
+for lifecycle diagnostics.
+
+## Commands in the examples
+
+The basic and addon examples share one input rule: after trimming surrounding
+whitespace, a message must start with ASCII `!`. Other messages are ignored.
+The snapshot quickstart is narrower: it accepts only `!player`.
+
+| Input | Result |
+| --- | --- |
+| empty or whitespace | silent |
+| `hello`, `a`, `stream 5` | silent |
+| bare `help` or `帮助` | silent |
+| `hello !player`, full-width `！player` | silent |
+| ` !player ` | handled after trimming |
+| bare `!` | one usage hint |
+| `!unknown` | one unknown-command hint |
+| `!help`, `!帮助` | help |
+| other `!command` | dispatched |
+
+The filter applies only to the example's player-command dispatch. SDK protocol
+frames, negotiation, `MCBEWS2|` carrier traffic, native `commandResponse` /
+`error` frames and native events are never filtered by this rule.
+
+Basic example commands:
+
+| Command | Action |
+| --- | --- |
+| `!help` / `!帮助` | Show help |
+| `!wscmd <command>` | Run a native command and await its `commandResponse` |
+
+Addon example commands:
+
+| Command | Action |
+| --- | --- |
+| `!player [target]` / `!玩家` | `get_player_snapshot`; current player by default |
+| `!inv [target]` / `!背包` | `get_inventory_snapshot` |
+| `!wscmd <command>` / `!ws命令` | Native command, no addon capability needed |
+| `!cmd <command>` / `!命令` | `run_world_command` as the chat sender; the host decides which commands are allowed |
+| `!echo <text>` | `demo.echo`, with example metadata |
+| `!stream [count]` | Consume `demo.ticks` until normal completion (default 5) |
+| `!stream-cancel [count]` | Consume a bounded prefix of an unbounded producer, then cancel (default 3) |
+| `!help` / `!帮助` | Show help |
+
+`run_world_command` ships in the default package. It executes the command as
+supplied; the SDK does not filter commands. Decide which callers and commands
+to allow in your host before invoking the capability.
+`!cmd testfor @s` uses the sender's player context, including position and
+dimension. Direct capability calls may pass an exact online `player` name;
+omitting it retains the overworld context. A zero `successCount` is shown as
+zero successful applications.
+
+## Call a capability from Python
+
+Inside a managed `on_player_message` hook, the connection is already ready.
+Use the typed helper for the current player's snapshot:
+
+```python
+from mcbe_ws_sdk import get_player_snapshot
+
+snapshot = await get_player_snapshot(server.v2, state.id, target=event.sender)
+for player in snapshot.players:
+    print(player.name, player.health, player.location, player.game_mode)
+```
+
+Omit `target` to include all players. An empty `players` list means no match;
+`health=None` means the addon could not read a health component. If the reply
+does not match the snapshot contract, the helper raises
+`InvalidCapabilityResultError` locally.
+
+Use `server.v2.request(state.id, method, params)` for other capabilities or when
+you need the full response, including metadata. The SDK correlates replies and
+handles deadlines and fragmentation. A remote protocol error raises
+`RemoteCallError` with the wire `code`. For native commands, check `statusCode`
+in the result to see whether the command succeeded.
+
+To consume a stream:
+
+```python
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+Streams require `stream/1` in the negotiated feature set. This makes stream
+transport available; the `demo.ticks` producer is registered only by the
+default pack. Use `async with` or `await stream.aclose()`
+when consumption may stop early; cancelling a pending read cancels that stream,
+not other requests.
+
+## Errors players see
+
+When an application-level call fails, show the player:
+
+- the method or capability being called,
+- a stable error code,
+- a short readable message (at most 256 UTF-8 bytes, never cutting a character
+  in half),
+- an action hint, such as “use the default package” or “check the parameter”.
+
+Keep internal request IDs, trace IDs and stack traces in the logs only. The addon maps
+unknown capabilities, invalid parameters and handler failures to
+`UNSUPPORTED_METHOD`, `INVALID_PARAMS` and `HANDLER_FAILED`.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Connection closes immediately with `UNSUPPORTED_PROTOCOL` | The addon or client is not speaking MCBEWS/2. Old protocol frames are rejected; there is no fallback. |
+| `NEGOTIATION_TIMEOUT` | The addon is absent, not active, or scripts are not loaded. Confirm the pack and **Beta APIs**. |
+| `NEGOTIATION_CONFIRMATION_TIMEOUT` | The addon answered the challenge but the final confirmation did not complete. Reconnect and check the world/log for script errors. |
+| `NEGOTIATION_BUSY` | Too many negotiations or peers are in progress at once; reconnect after the previous session expires. |
+| `INVALID_NEGOTIATION` | A malformed or mismatched control frame. Verify the addon version matches this SDK. |
+| `SESSION_INVALID` | The active session was revoked or became stale. Reconnect; the new session gets a fresh epoch. |
+| Capability call times out | Confirm the active pack, the target world, Beta APIs and the live `/wsserver` connection. |
+| `UNSUPPORTED_METHOD` | Check which pack is active. Both stock variants include snapshots; only the default includes demos. |
+| `INVALID_PARAMS` | Check the method's parameter names and types. The snapshot target, if supplied, is a string. |
+| `!cmd` fails while `!wscmd` works | The pack is the lean `--base` build, or the host rejected the call. |
+| Ordinary chat gets no reply | This is expected. Examples answer only trimmed messages that start with ASCII `!`. |
+| Text arrives in pieces | The SDK splits tellraw and scriptevent text to fit a 400-byte empirical budget. Native commands are never split and fail if they exceed it. |
+
+With the default `required` policy, a failed negotiation means the WebSocket closes with code `1008` and a short reason
+token of at most 123 UTF-8 bytes. See [diagnostics](https://rice-awa.github.io/mcbe-ws-sdk/diagnostics/) for
+connection and transport errors.
+
+## Shutdown and rollback
+
+To shut down, call `await server.stop()` or cancel `run_lifetime()`. The SDK
+cleans up managed tasks, pending calls and fragments. Reconnecting starts a new
+negotiation and a fresh session. World changes that already ran are not undone
+and are never replayed automatically.
+
+The examples have no authentication, and the bridge is not a security boundary.
+Your host is responsible for authenticating and authorizing callers and for
+application state.
+
+# Architecture
+
+The SDK is a general-purpose WebSocket gateway. It takes care of the transport,
+protocol negotiation, matching replies to requests, task lifetimes,
+fragmentation and byte-safe delivery. Your host takes care of authorization,
+history and business state.
+
+```text
+McbeServer                        only public entry
+├── ConnectionManager / ConnectionState
+│   └── connection state machine
+├── ConnectionRuntime             bounded business + observation queues
+│   └── OutboundScheduler         per-connection send capacity and fairness
+├── NativeCommandClient / RequestTable
+├── MinecraftProtocolHandler / CommandRegistry
+├── ConnectionHook / ResponseSink  host behavior and rendering
+├── V2Bridge                       negotiation, requests, notifications, streams
+│   └── V2Endpoint                 per-connection epoch and dispatch
+├── McbeOutboundDelivery
+└── FlowControlMiddleware          byte-safe tellraw/scriptevent chunking
+
+Companion addon
+router (mcbews:negotiate_v2 / mcbews:packet_v2)
+└── V2Endpoint (capability registry + stream registry)
+```
+
+## Entry and ownership
+
+`McbeServer` looks after each connection from transport setup through protocol
+negotiation and business processing to shutdown. Business callbacks run on
+queues that the SDK manages, so the reader stays free to receive replies while a
+callback is waiting for one. To show `OutboundText` or `SystemNotification` in
+Minecraft, supply your own `ResponseSink`; the default sink only logs them.
+
+The SDK handles transport, negotiation, pending requests, task lifetimes,
+ordering and fragment state. The host handles authentication, authorization,
+history and business state. The SDK has no `PlayerSession` of its own, so keep
+application state separate per `(connection_id, sender)`, using the value of the
+current `PlayerMessageEvent.sender`.
+
+## Connection state machine
+
+This describes the default `required` policy. See [native events](https://rice-awa.github.io/mcbe-ws-sdk/native-events/) for `disabled` and `optional`.
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+- The reader and the required event subscriptions start before negotiation
+  begins, so the server can always read replies while it waits for negotiation
+  to finish.
+- While in `NEGOTIATING`, the server accepts only negotiation frames, required
+  control frames, and native `commandResponse` / `error` frames that match a
+  pending request. Business frames are dropped and counted rather than queued
+  for replay.
+- Only in `READY_V2` does the server publish the business `CONNECTED` event,
+  call `on_connected` and route player messages.
+- A timeout, a malformed or busy negotiation, or a failed confirmation moves the connection to `REJECTED`, then `CLOSING` /
+  `CLOSED`. The close code is `1008`, and the reason is a short token with a
+  length limit.
+- A lost lease stops new business immediately and closes with `1008` (`SESSION_INVALID`).
+- A rejected connection never produces the business `on_connected` /
+  `on_disconnected` pair, but transport diagnostics still record the attempt.
+- A late or stale epoch (the identifier of one negotiated session) cannot reopen
+  a closed connection. Reconnecting starts a new negotiation and a new epoch.
+
+The addon accepts only `mcbews:negotiate_v2` and `mcbews:packet_v2`. It logs and
+rejects the old `mcbews:bridge_req`, `session_req` and `text_resp` events
+without triggering any business logic. It cannot close a WebSocket that belongs
+to an old server, so it simply refuses that server's business frames.
+
+## Managed dispatch
+
+During setup, the SDK finishes the transport handshake and the required
+subscriptions before it acts on the negotiation result. Once the connection
+is ready under its policy, the reader first classifies each frame and matches command
+replies, negotiation frames and reserved carrier traffic, and only then queues
+business callbacks.
+
+Chat from the same player is handled first-in, first-out, through the
+interceptors and then the hook, while different players can progress
+concurrently. Other native business events share one first-in, first-out queue.
+Observers have their own queue with a size limit. When the business or
+observation queue is overloaded, the SDK rejects the new work explicitly instead
+of letting the queue grow without limit. An exception in one callback is
+contained and does not affect the others.
+
+When a callback awaits a command or capability, the reader remains free to
+receive the reply. On disconnect, the SDK cancels and waits for its managed
+tasks, fails any pending requests and releases buffers. Your host does not need
+to create its own table of pending requests, request tasks or fragment buffers.
+
+Hooks return `None`. `on_player_message(state, event, parsed=None)` receives an
+optional match from the command registry; it is not a flag saying the message
+was consumed. The five hooks are `on_connected`, `on_disconnected`,
+`on_player_message`, `on_command_response` and `on_error`.
+
+## Bridge and delivery
+
+`V2Bridge` manages negotiation, the capability registry and the stream registry
+for each connection. `V2Endpoint` represents one active session (its epoch): it
+matches replies to requests before dispatching new requests, enforces the
+request and stream limits, and carries metadata. A capability handler receives
+`(name, payload, CapabilityContext)` and returns a JSON mapping. Streams use
+`stream/1` and produce logical items one at a time; the transport layer
+fragments large items and delivers each one once.
+
+Each connection has its own outbound scheduler. It limits how many frames and
+bytes can be queued, reserves capacity for control frames, and shares the send
+capacity fairly among bulk content. To keep long text from blocking requests,
+pass `state.send_bulk` to `McbeOutboundDelivery`.
+
+The final command line defaults to 400 UTF-8 bytes. Explicit budgets may
+reach 461 bytes. Tellraw and framed scriptevents may be split across several
+commands. Native commands are never split and fail if they exceed the budget.
+MCBEWS/2 uplink measures the whole carrier frame on its own and does not inherit
+the downlink budget.
+
+The installed `profiles/mcbews_v2/manifest.json` and `vectors.json` define every
+wire format, limit and error code. See [the MCBEWS/2 protocol](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/).
+
+## Addon requirements and trust
+
+The companion addon needs **Experiments → Beta APIs** enabled in the target
+world. The setup steps, and what happens if it is left off, are in the
+[addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md).
+
+The carrier that delivered a message, the simulated `MCBEWS_BRIDGE` player and
+the identity in metadata are not authentication. Your host must authenticate and
+authorize callers itself. Passing the automated protocol tests also does not
+widen the game versions or platforms supported in live play.
+
+The SDK never imports host application modules. `ConnectionState.send_payload`
+is an opaque async callable connected to the transport; host-specific message
+IDs, timestamps and business framing stay outside the SDK.
+
+# Extension authors
+
+An extension only registers handlers. It does not keep a table of pending
+requests, assign wire IDs or hold fragment state, because the SDK does all of
+that. If you are new here, start with [getting started](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/), and
+turn to [migration](https://rice-awa.github.io/mcbe-ws-sdk/migration/) only when you are updating an existing host.
+
+## Register a Python capability
+
+Register on the `V2Bridge` used by the server:
+
+```python
+from mcbe_ws_sdk import CapabilityContext, McbeServer, V2Bridge
+
+bridge = V2Bridge()
+server = McbeServer(v2=bridge)
+
+
+async def echo(name: str, payload: dict, context: CapabilityContext) -> dict:
+    return {"ok": True, "payload": dict(payload), "metadata": dict(context.metadata or {})}
+
+
+def validate(payload: dict, context: CapabilityContext) -> str | None:
+    return None if "text" in payload else "text is required"
+
+
+registration = bridge.registry.register("demo.echo", echo, validate=validate)
+# bridge.registry.unregister(registration)
+```
+
+A handler receives `(name, payload, CapabilityContext)` and returns a mapping, or
+an awaitable that resolves to one. A validator returns `None` to accept the
+payload, or a message to reject it.
+
+Registering a name that already exists requires an explicit `replace=True`.
+Unregistering affects only future calls, and an outdated registration handle
+cannot remove the registration that replaced it. A call already in progress
+keeps the handler that was chosen when it started. On the wire, an unknown
+method, invalid input and a handler exception map to `UNSUPPORTED_METHOD`,
+`INVALID_PARAMS` and `HANDLER_FAILED`.
+
+`context.client` is the V2 endpoint of the current connection, which you can use
+to send requests, notifications and streams back to the caller. A call into a
+method group that is already running is rejected, so a handler cannot end up
+waiting on its own queued work. The identity in metadata is untrusted; see
+[Trust boundary](#trust-boundary).
+
+## Add a custom capability to the addon {#custom-capability}
+
+Start with the source checkout. For a pack with just the two snapshots and
+your extension, use this as `addon/scripts/main.ts`:
+
+```typescript
+import { startAddon } from "./bootstrap";
+import { registerCustomGreeting } from "./examples/customGreeting";
+
+startAddon(registerCustomGreeting);
+```
+
+[`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
+uses the registration function passed to it by `startAddon`. The bootstrap
+manages world readiness and the transport. If your configuration callback
+returns a Promise, the bootstrap waits for it before allowing peers to
+negotiate. For your own method, change the name, handler and
+validator in that example. A validator returns a message to reject input;
+return `null` to accept it. A handler receives `(method, payload, context)` and
+returns an object or a Promise. The context carries `caller`, `requestVersion`,
+`metadata`, `client` and `cancellation`.
+
+If `addon/.env` is missing, copy `addon/.env.example` to `addon/.env`.
+Run `npm ci --prefix addon` and `npm --prefix addon run mcaddon:base`.
+If MCBE-WS-SDK is already installed, [replace it with the custom build](https://rice-awa.github.io/mcbe-ws-sdk/migration/#replace-addon).
+For a first install, import the custom build and activate it in a world with
+**Experiments → Beta APIs** enabled. After `READY_V2`, try the same two inputs
+used by the router test:
+
+```python
+from mcbe_ws_sdk import RemoteCallError
+
+reply = await server.v2.request(state.id, "custom.greet", {"name": "Alex"})
+assert reply["result"] == {"greeting": "Hello, Alex!"}
+
+try:
+    await server.v2.request(state.id, "custom.greet", {"name": 42})
+except RemoteCallError as exc:
+    assert exc.code == "INVALID_PARAMS"
+else:
+    raise AssertionError("number accepted as a player name")
+```
+
+If the valid call reports `UNSUPPORTED_METHOD`, check that the world is using
+your custom build, not a stock pack. A duplicate registration throws unless you
+pass `replace: true`; unregistering through the router does not interrupt a
+call already in progress.
+
+## Register a stream producer
+
+Python:
+
+```python
+async def ticks(name: str, params: dict, context: CapabilityContext):
+    for index in range(params.get("count", 5)):
+        yield {"index": index}
+
+bridge.streams.register("demo.ticks", ticks)
+```
+
+Addon:
+
+```typescript
+import { registerV2Stream } from "./bridge/router";
+
+const unregister = registerV2Stream("custom.ticks", async function* (_method, params, context) {
+  for (let index = 0; index < (params.count ?? 5); index += 1) {
+    if (context.cancellation?.cancelled) return;
+    yield { index };
+  }
+});
+```
+
+A producer yields JSON items one at a time and does not need to know the total
+length in advance. The SDK fragments large items and delivers each one once, as
+a single logical item. Registering a stream name that already exists throws.
+
+## Call the addon
+
+After negotiation, a managed hook can use the bridge:
+
+```python
+selection = await server.v2.ready(state.id)     # explicit negotiation wait
+response = await server.v2.request(
+    state.id,
+    "demo.echo",
+    {"text": "hello"},
+    metadata={"demo.locale": "en", "demo.options": {"compact": True}},
+    trace_id="demo-trace",
+    require={"metadata/1"},
+)
+print(response["result"], response.get("meta"))
+
+await server.v2.notify(state.id, "demo.event", {"value": 1})
+
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+With `required`, hooks run after `READY_V2`. With `optional`, a native hook can
+run before V2 is available. For work tied to a world, authorize and call the
+specific endpoint for that epoch. See [native events](https://rice-awa.github.io/mcbe-ws-sdk/native-events/).
+
+When the remote side returns a protocol error, the call raises `RemoteCallError`
+with the `code`, a message and any supplied `data`. A transport failure, timeout
+or cancellation also ends the call. A successful `notify()` only means the local
+send completed. There is no remote acknowledgement, handler result or error reply.
+
+Negotiating `stream/1` makes stream transport available. It does not tell you
+which producers are registered: the stock default pack has `demo.ticks`, but
+the base pack does not.
+
+Metadata is limited to 4096 UTF-8 bytes of compact JSON and follows the protocol
+rules for depth and numbers. Unknown optional keys and nested values come back
+unchanged. Keys matching `sdk.*` are reserved and cannot be set by the caller;
+pass `trace_id` to trace a request. An identity field never grants
+permission.
+
+## Cancellation and errors
+
+- Cancelling a pending Python request ends the wait. A frame that was already
+  handed to the transport may still be delivered, and a world change that has
+  already run is not undone.
+- Addon callers use one `V2RequestCancellation` handle per request. Call
+  `cancel()`, and check `cancelled` before sending more work.
+- A stream consumer that may stop early should use `async with` or
+  `await stream.aclose()`. Cancelling a pending read cancels that stream only,
+  not other requests.
+- Producers have to cooperate with cancellation. JavaScript producers should
+  check `context.cancellation`, because a Promise that never resolves cannot be
+  forced to stop.
+- When a call fails in front of a player, show the method or capability, the
+  error code, a readable message of at most 256 UTF-8 bytes and an action hint.
+  Keep internal request IDs and stack traces in the logs.
+
+## Limits
+
+| Resource | Default |
+| --- | --- |
+| Message size | 65536 UTF-8 bytes |
+| Metadata | 4096 compact JSON UTF-8 bytes |
+| Downlink command line | 400 UTF-8 bytes by default, 461 maximum |
+| Uplink carrier frame | 256 Unicode code points and 1024 UTF-8 bytes |
+| Active streams per endpoint | 16 both directions |
+| Buffered items per consumer | 32 items / 131072 item bytes |
+| Buffered bytes per endpoint | 262144 |
+| Stream idle deadline | 30000 ms per open/item/message |
+
+A slow consumer fails with `LIMIT_EXCEEDED`, and the SDK sends a cancellation.
+Sending at a fixed interval does not give the receiver backpressure, and there
+is no receiver-credit mechanism. See
+[the MCBEWS/2 protocol](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/#request-streams).
+
+## Build variants and demo registration
+
+The default addon build registers every bundled capability: `get_player_snapshot`,
+`get_inventory_snapshot`, `demo.echo`, the `demo.ticks` stream and
+`run_world_command`. The lean `--base` build registers only
+`get_player_snapshot` and `get_inventory_snapshot`. The build commands for both
+are in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#build).
+
+`--base` or `MCBE_BASE=1` selects `main.ts`, while the default entry is
+`main.demo.ts`. Both write to `dist/scripts/main.js`. Copy a packaged archive
+out of `addon/dist/` before building the other variant. To add your own
+handlers, use the [`startAddon` entry shown above](#custom-capability).
+
+`run_world_command` executes the command as supplied. Command policy is the
+host's responsibility: authorize the caller and reject any command you do not
+want before invoking the capability. The addon must
+be imported into a world with **Experiments → Beta APIs** enabled, as described
+in the [addon README](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.md#enable-in-a-world). Automated examples
+do not establish live-game support, so verify your game version and platform
+separately.
+
+## Trust boundary
+
+The bridge is not a security boundary. None of the following replaces
+authentication and authorization on your host: where a message was delivered
+from, the simulated `MCBEWS_BRIDGE` player, or the identity in metadata. The
+addon does not filter world commands. Check each caller's permissions and
+command policy in your Python host before invoking the capability.
+
+# MCBEWS/2 protocol
+
+The current SDK and companion addon use **V2 (MCBEWS/2)**. By default, a connection
+completes protocol negotiation before any business message is processed.
+Business frames that arrive before the connection is ready are dropped, not
+buffered for replay.
+
+The installed `profiles/mcbews_v2/manifest.json` and `vectors.json` are
+authoritative for identifiers, field rules, errors, limits and negotiation
+frames. This page explains the protocol; it does not override the manifest.
+
+MCBEWS/2 borrows the request/response shape of JSON-RPC but is not
+JSON-RPC-compatible.
+
+Three terms come up repeatedly below:
+
+- An **epoch** identifies one negotiated session. A reconnect always gets a new one.
+- A **carrier** frame is the text that actually travels through Minecraft and holds
+  one fragment of a logical message: a script event going down, a chat message
+  coming up.
+- A **tombstone** is a short record kept for 30000 ms after a transport ID is
+  finished or rejected, so the receiver can recognize and ignore late duplicates.
+
+## Connection setup
+
+This describes the default `required` policy. See [native events](https://rice-awa.github.io/mcbe-ws-sdk/native-events/) for `disabled` and `optional`.
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+| State | Behaviour |
+| --- | --- |
+| `WS_TRANSPORT_CONNECTED` | The transport is open, but the connection is not ready for business yet. |
+| `NEGOTIATING` | Only negotiation frames, required control frames and correlated native `commandResponse` / `error` frames are accepted. Business frames are dropped, not buffered. |
+| `READY_V2` | The SDK publishes business `CONNECTED`, calls `on_connected`, and routes player messages and carrier frames. |
+| `REJECTED` | The SDK records the reason, sends at most one short best-effort hint, then closes. |
+| `CLOSING` / `CLOSED` | Requests, queues, tasks, leases and fragments are released. |
+
+When negotiation fails, the WebSocket closes with code `1008`. The close reason
+is a short token of at most 123 UTF-8 bytes. The reasons are stable:
+
+| Reason | Meaning |
+| --- | --- |
+| `UNSUPPORTED_PROTOCOL` | The peer spoke a retired protocol or an unsupported version |
+| `NEGOTIATION_TIMEOUT` | No addon, no reply, or the scripts did not load |
+| `NEGOTIATION_CONFIRMATION_TIMEOUT` | The challenge was answered but confirmation did not finish |
+| `NEGOTIATION_BUSY` | Negotiation capacity or the provisional-challenge limit is full |
+| `INVALID_NEGOTIATION` | Malformed, mismatched or expired control frames |
+| `SESSION_INVALID` | An active session was revoked or became stale |
+
+A rejected connection never emits a business `on_connected`, so it never emits a
+matching business `on_disconnected` either. Reconnecting starts a new attempt
+with a new epoch, and a late frame from a closed attempt cannot reopen the
+connection.
+
+### Control frames
+
+The addon accepts exactly two script event ids: `mcbews:negotiate_v2` and
+`mcbews:packet_v2`.
+
+```text
+Python → addon   MCBEWS2H|attempt
+addon → Python   MCBEWS2N|attempt|epoch|2|comma-separated-features
+Python → addon   MCBEWS2C|attempt|epoch
+addon → Python   MCBEWS2N|attempt|epoch|ready
+addon → Python   MCBEWS2N|attempt|-|busy
+Python → addon   MCBEWS2R|epoch          (lease refresh)
+addon → Python   MCBEWS2N|epoch|lease
+Python → addon   MCBEWS2X|epoch          (close)
+```
+
+The `attempt` and `epoch` values are freshly generated routing tokens of 1–24
+ASCII characters. An epoch identifies a session but is not authentication. Each
+connection may have only one unfinished attempt at a time, and the challenge
+must match before the session is activated. A busy or expired attempt ends, and
+the number of retries is limited.
+
+### Retired routes
+
+`mcbews:bridge_req`, `mcbews:session_req` and `mcbews:text_resp` are retired.
+The addon logs and rejects them without triggering any business logic: nothing
+is parsed, queued, answered or dispatched. `MCBEWS|BRIDGE`, `MCBEWS|UI_CHAT`,
+`MCBEWS|SESSION` and `MCBEWS|TOOL_APPROVE` are neither produced nor accepted.
+
+The addon cannot close a WebSocket that an old server owns; it can only refuse
+that server's business frames. A new server, on the other hand, rejects an old
+or missing addon by timing out, and it closes the transport it owns.
+
+The native Bedrock WebSocket field `header.version = 1` belongs to the game's
+own protocol and is unrelated to MCBEWS/1. Do not use it to identify a retired
+client.
+
+## Logical messages
+
+Every message is a strict JSON object:
+
+```json
+{"v": "MCBEWS/2", "kind": "request", "id": "p.session.1", "method": "demo.echo", "params": {}}
+```
+
+- `v` is exactly `MCBEWS/2`.
+- `kind` is `request`, `response`, `notification`, `stream_open`,
+  `stream_item`, `stream_end`, `stream_error` or `stream_cancel`.
+- Each kind defines required, optional and forbidden fields. Unknown core keys
+  are rejected.
+- `method` matches the manifest's ASCII pattern.
+- `params` and `result` accept any JSON value, including `null`.
+- A response contains exactly one of `result` or `error`.
+- An error contains a listed `code` and a scalar `message` of at most 256
+  UTF-8 bytes, with optional JSON `data`. Unknown error fields are rejected.
+
+### IDs
+
+Logical IDs use `origin.session.sequence`:
+
+- `p` means Python originated the request; `a` means the addon did.
+- `session` is a fresh 1–24 character ASCII token per connection epoch.
+- `sequence` is a positive decimal with 1–10 digits.
+
+A response echoes the ID of its request. Because the origin is part of the ID,
+requests that both sides start at the same moment cannot collide. Notifications
+have no logical ID and create no reply waiter. Every carrier message, including
+replies and notifications, uses a fresh transport ID owned by the side that
+actually sends it, so the logical origin of a reply may differ from its
+transport sender. Never replay messages or restore IDs after a reconnect.
+
+### JSON rules
+
+- Numbers must be finite safe integers within ±9007199254740991; booleans stay
+  booleans. Scientific notation for a safe integer is accepted.
+- Numeric tokens are checked after IEEE-754 parsing, as `JSON.parse` does:
+  `1.0000000000000001` becomes `1`, `1e-4000` becomes `0`. Oversized integer
+  tokens are `INVALID_MESSAGE`, not malformed JSON.
+- Strings must contain Unicode scalar values; lone surrogates are rejected.
+- Duplicate object keys use the last value.
+- Root depth is 0; maximum depth is 16.
+- The full compact JSON message is at most 65536 UTF-8 bytes.
+
+### Metadata
+
+`meta` is an object of at most 4096 compact JSON UTF-8 bytes. Unknown optional
+keys and nested values are preserved. The `sdk.` prefix is reserved:
+
+| Key | Rule |
+| --- | --- |
+| `sdk.trace_id` | A manifest token |
+| `sdk.identity` | Untrusted identity object; never authorizes |
+| `sdk.capabilities` | Unique list of at most 16 manifest tokens; `stream/1` enables streams |
+
+Unknown reserved keys are rejected, and metadata follows the same depth and
+number rules as messages. Callers cannot set reserved keys themselves; the trace
+ID is passed through a dedicated API argument.
+
+## Bidirectional carrier and resources
+
+Downlink frames are sent with `scriptevent mcbews:packet_v2 FRAME`. Uplink
+frames are sent as chat content `FRAME` by the simulated player `MCBEWS_BRIDGE`:
+
+```text
+MCBEWS2|sender.session.sequence|index/total|content
+```
+
+- `MCBEWS_BRIDGE` is transport attribution, not authentication.
+- Before fragmentation, encode every literal `@` in the JSON as `\u0040` so
+  Minecraft's `scriptevent` and `tell` message parsers cannot expand it into a
+  selector. In both directions, also encode `<` and `>` as `\u003c` and `\u003e`
+  so neither parser interprets comparisons in code, results or error messages.
+  The receiver reassembles the fragments first and decodes the JSON
+  afterwards, which restores the original strings. The escaped bytes count
+  toward the message, fragment and buffer limits.
+- Split only at Unicode scalar boundaries. Content may contain pipes and
+  newlines.
+- `index` and `total` are canonical positive decimals. Counting starts at 1, and
+  a message has at most 1024 fragments.
+- Every index must arrive before the message is decoded. An identical duplicate
+  fragment is ignored and does not refresh the idle TTL. A conflicting
+  duplicate, or a change in the total, releases the message and rejects that
+  transport ID.
+- A given connection, source and ID completes only once while its tombstone is
+  retained.
+
+Manifest limits are hard maxima and may only be lowered:
+
+| Scope | Default |
+| --- | --- |
+| Downlink final `commandLine` | 400 UTF-8 bytes by default, 461 maximum |
+| Uplink full carrier frame | 256 Unicode code points and 1024 UTF-8 bytes |
+| One logical message | 65536 bytes |
+| Incomplete messages per source | 16 IDs / 131072 bytes |
+| Incomplete messages per connection | 64 IDs / 262144 bytes |
+| Process/world shared pool | 256 IDs / 1048576 bytes |
+| Active IDs plus tombstones | 2048 |
+
+Senders use `defaults.command_bytes` unless the host sets a budget. Receivers
+accept commands up to `limits.command_bytes` for compatibility. The budget
+covers the command prefix and escaped payload, not the outer WebSocket JSON.
+Uplink measures the whole frame independently.
+
+The idle TTL is 30000 ms. Each receive samples the millisecond clock once, and a
+message that is exactly at the deadline counts as expired. Completion, conflict,
+capacity rejection, expiry and cancellation all release the buffered bytes and
+leave a tombstone for 30000 ms. Once active IDs plus tombstones reach the limit,
+new IDs are rejected, and existing tombstones are not evicted to make room. A
+disconnect clears that connection's buffers and tombstones.
+
+A message with missing fragments is never delivered in part. What this layer
+provides is duplicate suppression within fixed limits, not retransmission or
+exactly-once execution. Reassembly never invokes handlers. Native commands are
+never split, and an oversized one is rejected.
+
+## Encoding decision
+
+The protocol uses object JSON rather than an eight-position array. The choice
+came from comparing identical samples under the same worst-case carrier header
+and the same final command-byte accounting. In those samples arrays saved no
+commands, needed a presence mask to tell an absent field from `null`, and made
+validation harder. The comparison measures deterministic byte cost; it says
+nothing about latency or in-game performance.
+
+Run `python tools/compare_v2_formats.py` for the current table.
+
+## Integration points
+
+Python:
+
+```python
+server = McbeServer()
+bridge = server.v2
+
+response = await bridge.request(connection_id, "demo.echo", {"text": "hi"})
+await bridge.notify(connection_id, "demo.event", {"value": 1})
+stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
+```
+
+The notification example assumes the addon registers a handler for `demo.event`.
+The wire codec accepts values such as `null`, but ordinary capability handlers
+on both sides take a JSON object as their parameters. A non-object request gets
+`INVALID_PARAMS`; a non-object notification is dropped.
+
+`bridge.ready(connection_id)` waits for negotiation to finish and returns the
+negotiated connection (version, features and endpoint). Under `required`, hooks already run after
+`READY_V2`, so they normally do not need it.
+
+The lower-level pieces remain available: `profiles.mcbews_v2.codec` for
+encoding and decoding, and `transport` for fragmentation, downstream payloads
+and `ReassemblyPool`. The addon counterparts are `bridge/v2/codec` and
+`bridge/v2/transport`. A send loop waits for one scheduled frame at a time,
+keeps the order, and stops on failure or cancellation.
+
+The addon router exposes `getV2Endpoint(epoch)`, `registerCapability` and
+`registerV2Stream`. The ordering group of a method cannot be re-entered: while a
+group is active, new calls into it are rejected with `LIMIT_EXCEEDED`, but
+reverse calls into other groups are still allowed. A notification never gets an
+error reply.
+
+If `tell` rejects a response fragment with `CommandError`, the addon attempts
+one `HANDLER_FAILED` reply with a bounded command diagnostic. It keeps the
+request ID but uses a new transport ID. The handler is never replayed.
+If this reply also fails, the caller may still time out.
+
+For Python requests, `V2Bridge(timeout_seconds=...)` sets a single deadline that
+covers acceptance into the scheduler queue, sending the fragments and waiting
+for the reply. Negotiation has its own separate timeout. A timeout, close or
+cancellation stops fragments that have not been sent yet, but a frame already
+handed to the transport may still be delivered and cannot be retracted.
+
+Handlers receive the transport attribution separately from the metadata, and the
+identity in metadata is untrusted. A disconnect fails all pending waiters and
+releases the connection's fragments, and incomplete messages that sit idle
+expire after the TTL.
+
+## Request streams
+
+Python registers an async generator with `bridge.streams.register(name, handler)`.
+The handler receives `(name, params, CapabilityContext)` and yields JSON items.
+
+```python
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+The addon registers producers with `registerV2Stream(name, handler)`; handlers
+return an `AsyncIterable`. `await endpoint.stream(name, params, options)`
+returns an async iterator, and leaving a `for await` loop early calls `return()`
+and cancels the stream. Removing a registration affects future calls only.
+
+| Kind | Required fields beyond `v` / `kind` | Direction |
+| --- | --- | --- |
+| `stream_open` | `id`, `method`, `params` | Caller → producer |
+| `stream_item` | `id`, `seq`, `item` | Producer → caller |
+| `stream_end` | `id`, `seq` | Producer → caller |
+| `stream_error` | `id`, `seq`, `error` | Producer → caller |
+| `stream_cancel` | `id` | Caller → producer |
+
+Every kind allows an optional `meta` and rejects any other field. The ID belongs
+to the caller, and responses echo it. Each logical item gets a fresh transport ID
+owned by the sender and may span several fragments. Item sequence numbers are
+independent of fragment indexes: the first item is `seq=0`, and an end or error
+message carries the next expected sequence. The total length is not known until
+the stream terminates, and an empty stream ends at `seq=0`.
+
+A sequence mismatch fails the stream with `INVALID_MESSAGE` and cancels the
+producer. An unknown or late message never creates a stream. A duplicate open
+cannot restart a producer while its tombstone is retained, and if the tombstone
+table is full, new opens are rejected without storing another ID.
+
+On normal completion, items that are already buffered stay available until the
+consumer reads them. Failure, local cancellation and overload discard the
+buffered items, and the consumer receives its final result exactly once. A
+producer exception maps to `HANDLER_FAILED`, and inactivity maps to `TIMEOUT`.
+Cancellation stops further items and closes the producer's iterator; it never
+rolls back world changes.
+
+| Stream resource | Default |
+| --- | --- |
+| Active streams per endpoint | 16 both directions, including completed streams with unread items |
+| Buffered items per consumer | 32 items / 131072 item JSON UTF-8 bytes |
+| Buffered bytes per endpoint | 262144 |
+| Active producers plus duplicate-open tombstones | 2048; tombstones last 30000 ms |
+| Idle deadline | 30000 ms each for open, next item and each message |
+
+A producer sends one logical item at a time, and each item the consumer receives
+refreshes its idle timer, so the idle deadline is not a limit on the total
+lifetime of a stream. The limits can only be lowered, through
+`V2Bridge(stream_limits=...)` in Python or `V2EndpointOptions.streamLimits` in
+the addon.
+
+A slow consumer fails explicitly with `LIMIT_EXCEEDED`, and a cancellation is
+sent. Fixed send intervals and transport pacing are not receiver backpressure.
+Control sends have limited capacity too; when that capacity or the transport is
+exhausted, the remote side's idle expiry still bounds the stream's lifetime.
+Incomplete transport messages remain subject to the general TTL and quotas, and
+cancelling a logical stream does not require decoding incomplete fragments. A
+disconnect clears the connection's pool.
+
+## Trust boundary
+
+The carrier's source type and its routing tokens neither prove the identity of
+the WebSocket peer nor authorize a caller, so hosts must authenticate and
+authorize on their own. If a close message is lost, cleanup relies on the lease
+expiring, and a command that has already been handed to the transport cannot be
+retracted.
+
+# Tracing and packet diagnostics
+
+Diagnostics cover a connection from transport setup through protocol
+negotiation and request processing to shutdown. The SDK's diagnostic channel
+records only summaries by default, and you have to opt in to record full packets.
+
+## Lifecycle stages
+
+Every connection records at least:
+
+| Stage | Recorded |
+| --- | --- |
+| `WS_TRANSPORT_CONNECTED` | Connection identifier and transport establishment |
+| `NEGOTIATING` | Attempt, protocol version, feature set, timeout |
+| `READY_V2` | Active epoch, negotiated features, session |
+| `REJECTED` | Reason, close code and whether the transport was closed by us |
+| `SESSION_INVALID` | Revocation or stale-session reason |
+| `CLOSING` / `CLOSED` | Close code, bounded close reason, initiator, cleanup summary |
+
+The reasons a negotiation can fail are a fixed set: `UNSUPPORTED_PROTOCOL`,
+`NEGOTIATION_TIMEOUT`, `NEGOTIATION_CONFIRMATION_TIMEOUT`, `NEGOTIATION_BUSY`,
+`INVALID_NEGOTIATION` and `SESSION_INVALID`. A rejected connection does not count
+as a business disconnect, so it never produces a business `on_connected` /
+`on_disconnected` pair.
+
+When a connection is closed because negotiation was rejected, the close code is
+`1008` and the close reason is at most 123 UTF-8 bytes. If you cannot observe who
+initiated the close or why, record `unknown` instead of guessing.
+
+For an EOF that carries no close code or reason, keep the transport error and
+record the cause as unknown until you can trace it.
+
+## Default summary vs raw payloads
+
+By default the SDK's diagnostic channel records identifiers, stages, sizes and
+frame classification. It leaves out business text, commands and packet bodies.
+The example servers also log commands, capability parameters and results at INFO
+level. Those are application logs: they are separate from the diagnostic channel
+and are not covered by its redaction settings.
+
+The examples' `--log-raw` option turns on complete outbound packet logs, so leave
+it off in normal use. Before you handle private player data, review your
+application logging as well.
+
+```python
+from mcbe_ws_sdk import DiagnosticSettings, McbeServer, trace_scope
+
+async def inspect_record(record):
+    pass  # Hand off to your collector; keep synchronous work brief.
+
+server = McbeServer(
+    diagnostics=DiagnosticSettings(
+        full_packets=False,           # opt in explicitly when needed
+        connection_ids=frozenset({"connection-uuid"}),
+        secrets=("a-secret-value",),
+        queue_maxsize=256,
+    ),
+    diagnostic_observers=(inspect_record,),
+)
+
+with trace_scope(trace_id="host-operation"):
+    pass  # await state.command_client.run(...) or server.v2.request(...)
+```
+
+Creating the server does not change the global logging configuration. Call
+`configure_logging()` yourself, or set up your host's own logging.
+
+## Identifiers and stages
+
+`current_trace()` returns immutable trace information: `connection_id`, `player`,
+`request_id` and `trace_id`. Managed business tasks, event tasks, sender tasks and
+`enqueue_response()` all inherit the context that was current when the work was
+submitted. Writing directly to the public `response_queue` still works, but those
+writes carry no context from the operation that produced them.
+
+Every native command has its own `request_id`. A capability call uses a logical
+request ID, which is a different identifier from the UUID of the command request
+that carries it (`wire_request_id`). Both inherit the current trace. When a reply
+arrives, the SDK first restores the pending request's original player and trace,
+and then pairs the reply with its request. One trace can span many requests.
+Unsolicited inbound frames get a new local trace.
+
+For downlink fragments, `prepared` includes `transport_id`, `fragment_index`
+and `fragment_count`. Match `wire_request_id` on the same connection to the
+`received` record for the integer `status_code`, when available. This works
+without full packet capture. A missing status is not success, and a native
+reply is not an addon acknowledgement.
+
+| Stage | Meaning |
+| --- | --- |
+| `received` | A frame arrived, including malformed frames and external output |
+| `processing_started/completed/rejected/failed` | Managed business processing started, finished, was rejected or failed |
+| `request_registered` | The waiter for a native command or capability call was registered before sending |
+| `enqueued` | The scheduler accepted the frame into its queue; this is not delivery |
+| `prepared` | The transport is about to send the frame; this is not delivery |
+| `transport_sent/transport_failed` | The transport call returned normally or raised an error |
+| `remote_success/remote_failure` | The native `statusCode` or the remote protocol result |
+| `remote_response` | A native reply without `statusCode`; no success is claimed |
+| `request_failed/request_timeout` | A local failure, cancellation, remote error frame, disconnect or timeout |
+
+A successful transport call does not mean the game executed the command or that
+the addon's business logic succeeded. A native command can return a nonzero
+`statusCode`, and a remote MCBEWS/2 error raises `RemoteCallError` with a `code`.
+Diagnostics only classify these outcomes. They never change what a call returns
+or raises. A reply may arrive before the transport call returns, and a
+cancellation or timeout does not mean the remote side rolled anything back.
+
+## Redaction and resource bounds
+
+`full_packets=True` includes inbound packets at the `received` stage and outbound
+packets at the `prepared` stage. `connection_ids` and `request_ids` are combined
+with AND, so a record must satisfy both. A request filter can match either the
+logical request ID or the wire request ID, and an empty filter lets every record
+through.
+
+`secret_keys` masks the values of matching JSON keys, ignoring case (by default
+`password`, `token`, `secret` and `authorization`). `secrets` replaces literal
+values inside strings, which also covers command or bridge JSON embedded in a
+string. Redaction runs before logging and before every observer, and each
+observer receives its own private copy.
+
+When a full packet is too large, its body is omitted and the record carries
+`packet_omitted="size_limit"`; `max_packet_bytes` defaults to 1 MiB. If parsing,
+encoding or redaction fails unexpectedly, the whole record is dropped. Its
+contents are not logged, and the SDK never falls back to the unredacted data.
+Redaction handles at most 64 levels of nesting, counting the diagnostic record
+itself.
+
+`state.diagnostics` exposes `dropped_count`, `preparation_failures`,
+`observer_failures` and `task_count`. Preparation failures also count toward
+`dropped_count`. The queue holds at most `queue_maxsize` pending records plus one
+record being processed, and when it is full a new record is discarded
+immediately instead of waiting.
+
+Exceptions from loggers and observers are isolated. A slow async observer only
+delays later diagnostics; it does not block the reader, reply pairing or the
+transport. Observers run in registration order on a single queue. On close, the
+SDK discards pending records and cancels and awaits the worker. It starts no
+background threads, so a synchronous CPU-heavy callback or a blocking log handler
+still blocks the event loop and has to be moved out by the host. Observers must
+also cooperate with asyncio cancellation.
+
+The cache that correlates recent wire acknowledgements has a size limit. If an
+entry is evicted, or a reply is late or duplicated, the diagnostic context for it
+may be lost. The pending native and logical waiters stay authoritative, so no
+request pairing depends on diagnostics being delivered.
+
+## Echo classification
+
+A `PlayerMessage` event is treated as external output based only on where Bedrock
+says it came from: the sender is `External` or its localized equivalent, and
+`type` does not explicitly mark it as player or chat. This is a noise label. It
+is not authentication, and it does not prove that the message matches something
+you sent. Player text that happens to be identical is still ordinary input.
+
+`commandResponse` and `error` frames always go through request pairing first, so
+they can never be swallowed as echoes. Raw full diagnostics keep the
+`external_echo` records. The examples use the same `is_external_echo()` helper
+before replying to external output.
+
+`RAW_INBOUND` and `RAW_OUTBOUND` keep their original arguments, ordering and
+unredacted data, and `RAW_OUTBOUND` is still the historical pre-send event. If
+you want redacted, size-limited observation with explicit transport results, use
+the separate diagnostic channel.
+
+## Logging failures
+
+A failure to build or deliver a diagnostic record must never stop request
+processing. Dropped records and preparation failures are counted and can be read
+from `state.diagnostics`. Protocol and transport errors stay visible, because
+diagnostics do not replace error handling.
+
+# Native events and business interception
+
+Use `subscribe_typed` to receive a validated event body or `subscribe` to inspect the
+complete packet. Both use the same connection-local subscription and managed queues.
+
+See [Native event packet examples](https://rice-awa.github.io/mcbe-ws-sdk/native-event-packets/) for complete JSON messages from 16 events captured in Bedrock.
+
+## Choose when native events start
+
+For a native listener without an addon, set the policy before starting the server:
+
+```python
+from mcbe_ws_sdk import GatewaySettings, McbeServer
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"))
+```
+
+| `v2_policy` | When `on_connected` runs | If negotiation or renewal fails |
+| --- | --- | --- |
+| `required` (default) | After V2 is ready | Stop accepting business and close with `1008` |
+| `disabled` | After sending the handshake and `PlayerMessage` subscription | No V2 traffic |
+| `optional` | Same as `disabled`, with V2 discovery in the background | Keep native subscriptions and command waiters active |
+
+`state.ready` tells you whether native business can run. Check `server.v2.connection(state.id)`
+for an active endpoint. Without one, `request`, `notify` and `stream` raise
+`RequestClosedError` immediately. To observe changes, subscribe on `server.manager.event_bus`
+before starting the server. `WsEventType.V2_READY` passes `(state, epoch)`;
+`V2_UNAVAILABLE` passes `(state, epoch, reason)` with `None` for a failed negotiation.
+
+In `optional` mode, call `endpoint = await server.retry_v2(state.id)` when you want
+to try again. Concurrent callers share one attempt. An active session is returned
+as is. The SDK does not retry automatically or repeat `on_connected`.
+
+A connection ID identifies the transport, not the world. Verify the target world
+and authorize each new epoch before using that endpoint. Keep world-specific work
+bound to it: a closed endpoint cannot send to its successor. Native commands can
+fail outside a world; the SDK preserves the error and does not replay the command.
+If the transport closes, reconnect with `/wsserver` and register listeners again.
+
+## Subscribe per connection
+
+### Receive a typed body
+
+Register the model in `on_connected`. This example prints the player, block ID and
+underwater flag for each placement. `event.player.position` locates the player;
+the packet does not include the block's coordinates.
+
+```python
+from mcbe_ws_sdk import BlockPlacedEvent, GatewaySettings, McbeServer, NoOpHook
+
+
+class BuildingHook(NoOpHook):
+    async def on_connected(self, state):
+        await state.native_events.subscribe_typed(BlockPlacedEvent, self.on_placed)
+
+    def on_placed(self, event: BlockPlacedEvent) -> None:
+        print(event.player.name, event.block.id, event.placed_under_water)
+
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"), hook=BuildingHook())
+```
+
+Import the wire name followed by `Event` from `mcbe_ws_sdk`:
+
+- Player: `PlayerMessageEvent`, `PlayerTransformEvent`, `PlayerTravelledEvent`,
+  `PlayerTeleportedEvent`, `PlayerBouncedEvent`, `PlayerDiedEvent`.
+- Blocks: `BlockPlacedEvent`, `BlockBrokenEvent`.
+- Items: `ItemAcquiredEvent`, `ItemDroppedEvent`, `ItemUsedEvent`, `ItemCraftedEvent`, `ItemSmeltedEvent`.
+- Entities: `EntitySpawnedEvent`, `MobInteractedEvent`, `MobKilledEvent`.
+
+Python attributes use snake case. `event.model_dump(by_alias=True)` restores wire
+names such as `placedUnderWater`. Extra fields are retained. If a body fails
+validation, the SDK logs the event name and skips that observer for this packet.
+Raw observers and business hooks still run under the usual delivery rules.
+
+### Inspect or intercept a raw packet
+
+Call these APIs from `on_connected` or from another callback that the SDK runs
+for your host:
+
+```python
+from mcbe_ws_sdk import InterceptResult, McbeServer, NativeEvent, NoOpHook
+
+
+class HostHook(NoOpHook):
+    async def on_connected(self, state):
+        self.token = await state.native_events.subscribe("PlayerMessage", self.observe)
+        await state.native_events.intercept("PlayerMessage", self.filter_message)
+
+    def observe(self, event: NativeEvent):
+        print(event.name, event.packet)
+
+    def filter_message(self, event: NativeEvent):
+        return InterceptResult("allow")
+
+
+server = McbeServer(hook=HostHook())
+```
+
+To listen for another game event, pass its exact wire name. You can also
+implement `NativeEventHook.on_native_event(state, event)` as the place where that
+event enters your business logic. `NativeEvent.packet` keeps the complete header,
+body and any extra fields, and every callback receives its own copy.
+`PlayerMessage` keeps its typed `on_player_message` hook, and `parsed` is
+computed from the message that was finally let through. The five lifecycle hooks
+are `on_connected`, `on_disconnected`, `on_player_message`,
+`on_command_response` and `on_error`.
+
+## Lifecycle and ordering
+
+- Each registration gets its own token, even when you register the same callback
+  twice. `await state.native_events.unsubscribe(token)` removes only the
+  registration that the token belongs to.
+- The first registration for an event name sends a subscribe request, and
+  removing its last observer or interceptor sends an unsubscribe request. Both
+  are sent with control priority. When the call returns, it only confirms that
+  the frame was sent; it does not mean the game supports the event or has
+  acknowledged the subscription.
+- `PlayerMessage` is reserved for SDK bridge traffic. It is subscribed during
+  connection setup, and removing your listeners never unsubscribes it.
+- The number of registrations per connection is limited by
+  `dispatch.event_queue_maxsize`. An event name is at most 256 UTF-8 bytes and
+  cannot contain whitespace or control characters. Subscription operations time
+  out after `dispatch.command_timeout_seconds`. If a send ends in an uncertain
+  state, the local registry is closed. Unregistering an unknown or already
+  closed token returns `False`.
+- Callbacks run in the order they were registered. Removing a registration
+  skips callbacks that have not started yet, but does not cancel one that is
+  already running. When the connection closes, the SDK clears the registrations,
+  discards queued work, and cancels and waits for its managed tasks. It does not
+  send an unsubscribe over a transport that is closing.
+
+## Observers and interceptors
+
+Observers only receive notifications. Their return values are ignored, and an
+exception is logged before the next observer runs. Observers see the original
+event even if business delivery is rejected. They run on a separate observation
+queue with a size limit, and the WebSocket reader never awaits your code. A slow
+async observer can delay later observations, and when that queue overflows the
+SDK rejects new notifications instead of blocking replies. Synchronous
+callbacks must be short and must not block.
+
+Interceptors run inside the business dispatcher, which also has a size limit.
+Return `InterceptResult("allow")`, `InterceptResult("reject")`, or
+`InterceptResult("transform", replacement_event)`. Each transformed event is
+passed to the next interceptor. An exception or an invalid result rejects
+business delivery and skips the remaining interceptors, while observers keep
+working. A transformation must keep the event name, the event's purpose and the
+player sender, and it cannot create reserved bridge or control traffic.
+
+Messages from the same player stay in first-in, first-out order through the
+whole interceptor chain and the hook, while other players can progress
+concurrently. All other native events share one first-in, first-out business
+queue. If the business queue overflows, that delivery is rejected. The SDK
+contains exceptions raised in callbacks, so one failing callback does not stop
+the rest.
+
+Before native extensions see anything, the SDK matches command replies and
+errors to their requests and classifies reserved addon frames, so these never
+enter an interceptor chain. A reserved prefix sent by an untrusted sender is
+still consumed by the bridge gate. Native interception cannot authenticate a
+caller or replace authorization on your host.
+
+## Verification boundary
+
+The tests replay the [captured packets](https://rice-awa.github.io/mcbe-ws-sdk/native-event-packets/) through the SDK.
+Bedrock versions can differ in which events they send and which fields they include.
+Use `subscribe` with the exact wire name to inspect other events or compare your
+client's payload with the examples.
+
+# Native event packet examples
+
+Each example is a complete WebSocket message you can copy into a JSON parser. The examples cover 16 native events captured in Bedrock between December 23 and 27, 2026 (Beijing time). To receive these events in your own application, see [Subscribe per connection](https://rice-awa.github.io/mcbe-ws-sdk/native-events/#subscribe-per-connection).
+
+- Use `header.eventName` to identify the event. `header.version` is the value Bedrock sent, not the game version. The timestamp and extra event name that the probe logs alongside each packet are omitted.
+- `<PLAYER_NAME>`, `<RECIPIENT_NAME>` and `<MESSAGE>` stand in for player names, nonempty recipient names and chat text. Entity IDs and coordinates use example numbers of the original types. Other values, including empty strings, booleans, item IDs and method codes, come from the captures.
+- Each example shows one callback. Matching IDs or coordinates across examples do not imply that the events involved the same entity or location. The values shown are only a subset of the possible values.
+
+## Chat and command messages
+
+All three `PlayerMessage` examples carry the sender and message text directly in `body`. The `chat` and `say` examples have an empty `receiver` string. The private message (`tell`) names a recipient.
+
+### PlayerMessage · chat
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "",
+    "sender": "<PLAYER_NAME>",
+    "type": "chat"
+  }
+}
+```
+
+### PlayerMessage · say
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "",
+    "sender": "<PLAYER_NAME>",
+    "type": "say"
+  }
+}
+```
+
+### PlayerMessage · tell
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "<RECIPIENT_NAME>",
+    "sender": "<PLAYER_NAME>",
+    "type": "tell"
+  }
+}
+```
+
+## Player movement and status
+
+### PlayerTransform
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTransform",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -22.39079284667969
+    }
+  }
+}
+```
+
+### PlayerTravelled
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTravelled",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "isUnderwater": false,
+    "metersTravelled": 1.042435884475708,
+    "newBiome": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -22.39079284667969
+    },
+    "travelMethod": 0
+  }
+}
+```
+
+### PlayerTeleported
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTeleported",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "cause": 3,
+    "itemType": 1,
+    "metersTravelled": 1.620010375976562,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 62.56480407714844
+    }
+  }
+}
+```
+
+### PlayerBounced
+
+```json
+{
+  "header": {
+    "eventName": "PlayerBounced",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "slime",
+      "namespace": "minecraft"
+    },
+    "bounceHeight": 2,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 14.28633117675781
+    }
+  }
+}
+```
+
+### PlayerDied
+
+```json
+{
+  "header": {
+    "eventName": "PlayerDied",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "cause": 13,
+    "inRaid": false,
+    "killer": {
+      "color": 0,
+      "id": -4294967299,
+      "type": 1,
+      "variant": -1
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -208.3658142089844
+    }
+  }
+}
+```
+
+## Breaking and placing blocks
+
+In both examples, `player.position` gives the player's location. Neither packet includes the coordinates of the block itself.
+
+### BlockBroken
+
+```json
+{
+  "header": {
+    "eventName": "BlockBroken",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "grass_block",
+      "namespace": "minecraft"
+    },
+    "count": 1,
+    "destructionMethod": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -76.65740966796875
+    },
+    "tool": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "variant": 0
+  }
+}
+```
+
+### BlockPlaced
+
+```json
+{
+  "header": {
+    "eventName": "BlockPlaced",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "slime",
+      "namespace": "minecraft"
+    },
+    "count": 1,
+    "placedUnderWater": false,
+    "placementMethod": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 14.66131591796875
+    },
+    "tool": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 0,
+      "id": "slime",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 64
+    }
+  }
+}
+```
+
+## Items, crafting and smelting
+
+The `ItemCrafted` packet shows how many items the player crafted and whether the recipe book was open. It does not indicate that the crafting session ended. That would be a separate event, `CraftingSessionCompleted`.
+
+### ItemAcquired
+
+```json
+{
+  "header": {
+    "eventName": "ItemAcquired",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "acquisitionMethodId": 1,
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "nether_wart_block",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 96.61871337890625
+    }
+  }
+}
+```
+
+### ItemDropped
+
+```json
+{
+  "header": {
+    "eventName": "ItemDropped",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "nether_wart_block",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 98.489990234375
+    }
+  }
+}
+```
+
+### ItemUsed
+
+```json
+{
+  "header": {
+    "eventName": "ItemUsed",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "chicken_spawn_egg",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 95.49603271484375
+    },
+    "useMethod": 6
+  }
+}
+```
+
+### ItemCrafted
+
+```json
+{
+  "header": {
+    "eventName": "ItemCrafted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 4,
+    "craftedAutomatically": false,
+    "endingTabId": 4,
+    "hasCraftableFilterOn": false,
+    "item": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 60,
+      "id": "oak_planks",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 4
+    },
+    "numberOfTabsChanged": -1,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -114.8347091674805
+    },
+    "recipeBookShown": true,
+    "startingTabId": 4,
+    "usedCraftingTable": true,
+    "usedSearchBar": false
+  }
+}
+```
+
+### ItemSmelted
+
+```json
+{
+  "header": {
+    "eventName": "ItemSmelted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "fuelSource": {
+      "aux": 0,
+      "id": "coal_block",
+      "namespace": "minecraft"
+    },
+    "item": {
+      "aux": 0,
+      "id": "cooked_chicken",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 78.65357971191406
+    }
+  }
+}
+```
+
+## Spawning and interacting with entities
+
+Check the field type before comparing entity identifiers. In `EntitySpawned` and `MobInteracted`, `mob.type` is a number. In `MobKilled`, `victim.type` is a namespaced string.
+
+### EntitySpawned
+
+```json
+{
+  "header": {
+    "eventName": "EntitySpawned",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "mob": {
+      "type": 10
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 95.49603271484375
+    },
+    "spawnType": 1
+  }
+}
+```
+
+### MobInteracted
+
+```json
+{
+  "header": {
+    "eventName": "MobInteracted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "interactionType": 8,
+    "mob": {
+      "color": 0,
+      "type": 13,
+      "variant": 0
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -41.45013427734375
+    }
+  }
+}
+```
+
+### MobKilled
+
+```json
+{
+  "header": {
+    "eventName": "MobKilled",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "armorBody": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorFeet": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorHead": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorLegs": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorTorso": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "isMonster": true,
+    "killMethodType": 2,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 100.735595703125
+    },
+    "playerIsHiddenFrom": false,
+    "victim": {
+      "color": 0,
+      "dimension": 0,
+      "id": -4294967298,
+      "position": {
+        "x": 11.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:creaking",
+      "variant": 0,
+      "yRot": 0.0
+    },
+    "weapon": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 0,
+      "id": "chicken_spawn_egg",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 64
+    }
+  }
+}
+```
+
+# Upgrade to the current SDK
+
+Use this guide to switch a deployment or migrate a host from the retired V1
+API. The current SDK speaks MCBEWS/2 and exposes only `McbeServer`. For
+deployment, prefer a Python wheel and addon from the same build.
+
+Everything marked **removed** below no longer exists in this version. It is
+listed only so that existing hosts can find its replacement.
+
+## What changed at a glance
+
+| Area | Older hosts | This release |
+| --- | --- | --- |
+| Python entry | `McbeServerFacade`; some development builds also exposed `McbeServer` | `McbeServer` only |
+| Dispatch | `legacy` callback order or `reliable` queues | Always the managed queues |
+| Protocol | MCBEWS/1 by default, MCBEWS/2 opt-in | V2 (MCBEWS/2); negotiated before business by default |
+| Negotiation | Business could run before discovery finished | `READY_V2` required by default |
+| Fallback | Old addons continued on known v1 methods | No fallback to MCBEWS/1 |
+| Addon routes | `mcbews:bridge_req`, `mcbews:text_resp`, UI/session routes | `mcbews:negotiate_v2`, `mcbews:packet_v2` only |
+| Host business DTOs | SDK-owned UI chat, session, approval, text response | Removed; model these as host V2 methods |
+| Streams | Negotiated `stream/1` on the v2 path | `stream/1` on the only path |
+
+## Connection readiness
+
+Existing hosts, including `McbeServer(v2=None)`, retain `v2_policy="required"`.
+For native-only hosts choose `disabled`; choose `optional` if addon access may
+come and go. In either mode, `on_connected` no longer implies addon availability.
+Use the [session events and explicit retry](https://rice-awa.github.io/mcbe-ws-sdk/native-events/) and reauthorize each
+world. Calls made before V2 is available now fail immediately; use
+`await server.v2.ready(state.id)` to wait explicitly for a running negotiation.
+To roll back, restore `required` and reconnect. No addon or wire change is needed.
+
+The following lifecycle and compatibility table describe `required`:
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+- `WS_TRANSPORT_CONNECTED` only means the transport is open. It does not mean the
+  connection is ready for business.
+- While `NEGOTIATING`, the SDK handles only negotiation frames, required control
+  frames and correlated native `commandResponse` / `error` frames. Business
+  frames are dropped, not buffered for replay.
+- `on_connected` fires exactly once, at `READY_V2`. A rejected connection never
+  emits a business `on_connected`, so it never emits a matching business
+  `on_disconnected` either.
+- A failure closes the WebSocket with code `1008` and a short reason token.
+
+| Peer combination | Result | Business side effects |
+| --- | --- | --- |
+| Current host + current addon | MCBEWS/2 negotiation | Allowed after `READY_V2` |
+| Current host + MCBEWS/1-only addon | `UNSUPPORTED_PROTOCOL` or `NEGOTIATION_TIMEOUT`, then close | None |
+| Current host + no addon | Bounded timeout, then close | None; `!wscmd` does not run |
+| MCBEWS/1-only host + current addon | Addon logs and rejects V1 events | None; the addon cannot close a WebSocket it does not own |
+| MCBEWS/1 business frame after readiness | Rejected | None |
+
+The cross-language tests pair the current Python SDK with the `v0.3.0rc1`
+addon router and the `v0.3.0rc1` SDK with the current router. Both MCBEWS/2
+combinations reach readiness and exchange requests, notifications and streams;
+unknown methods return `UNSUPPORTED_METHOD`. Use matching builds for
+deployment and verify them in the target game.
+
+Typical rejection reasons: `UNSUPPORTED_PROTOCOL`, `NEGOTIATION_TIMEOUT`,
+`NEGOTIATION_CONFIRMATION_TIMEOUT`, `NEGOTIATION_BUSY`, `INVALID_NEGOTIATION`,
+`SESSION_INVALID`.
+
+The native Bedrock WebSocket field `header.version = 1` is part of the game
+protocol and is unrelated to MCBEWS/1. It stays as Bedrock defines it.
+
+## Removed Python API
+
+### Entry points and dispatch
+
+| Removed | Replacement |
+| --- | --- |
+| `McbeServerFacade` | `McbeServer` |
+| `DispatchSettings(mode="legacy" \| "reliable")` switch | Removed. `McbeServer` always uses managed queues |
+| `ConnectionHook.on_ui_chat_reassembled` | Removed. Use native events or host V2 methods |
+| `AddonControlHook` | Removed |
+| `LegacyUiChatHook`, `LegacyUiChatHookAdapter` | Removed |
+| `V2Bridge(negotiate=False)` | Removed. Protocol negotiation runs during connection setup |
+| `V2Bridge.activate(...)` as a public manual path | Removed. Endpoints are installed by negotiation |
+
+`ConnectionHook` now has five lifecycle hooks: `on_connected`,
+`on_disconnected`, `on_player_message`, `on_command_response`, `on_error`.
+`NoOpHook` implements all five.
+
+### Legacy protocol surface
+
+| Removed | Notes |
+| --- | --- |
+| `mcbe_ws_sdk.profiles.mcbews_v1.*` | No v1 profile, manifest, vectors, codecs or delivery |
+| `MCBEWS_V1`, `McbewsV1Profile`, `McbewsV1Protocol` | Removed |
+| `McbewsV1Delivery` | Use `McbeOutboundDelivery` / `V2Endpoint` |
+| `mcbe_ws_sdk.extensions.mcbews_v1.*` | Removed |
+| v1 bridge codecs and wire vectors | Old frames are rejected, not decoded for business |
+
+The default command budget is now 400 UTF-8 bytes. If your host explicitly
+sets `FlowControlSettings.command_line_byte_budget` to 461, remove the override
+to use the new default. Check native commands over 400 bytes before upgrading:
+they fail rather than split. The wire ceiling remains 461 bytes.
+
+### Addon bridge and host business helpers
+
+| Removed | Replacement |
+| --- | --- |
+| `AddonBridgeService` | `server.v2` (`V2Bridge`) |
+| `AddonBridgeClient`, `ConnectionAddonBridgeClient` | `V2Bridge.request` / `V2Bridge.stream` |
+| `AddonBridgeSettings`, `AddonMessageResult`, `GatewaySettings.addon` | Removed; transport settings live in `GatewaySettings` |
+| `UiChatMessage`, `ToolPlayerMessage` | Removed |
+| `SessionRequest`, `SessionResponse`, `ApprovalDecision`, `SessionError` | Removed |
+| `TextResponseChunk`, `TextResponseMessage`, `TokenUsage`, text-response codecs | Removed |
+| `mcbews:bridge_req`, `mcbews:session_req`, `mcbews:text_resp` | Removed; rejected with zero side effects |
+
+If your host still needs session, approval, UI-chat or text-response semantics,
+implement them yourself as ordinary MCBEWS/2 methods and notifications in your
+own capability registry. The SDK no longer ships DTOs, channels or aggregate
+handlers for them.
+
+## Removed addon API and routes
+
+| Removed | Replacement |
+| --- | --- |
+| `setCapabilityHandler` aggregate entry | `registerCapability(name, handler, options)` |
+| `mcbews:bridge_req` parser / response sender | `mcbews:negotiate_v2` + `mcbews:packet_v2` carrier |
+| `preReadyQueue` business backlog | Removed; business before readiness is dropped |
+| `activateV2Bridge` public manual activation | Removed; activation happens after world load |
+| `mcbews:text_resp` subscription | Removed |
+| `responseSync.ts` / `extensions/textResponse.ts` | Removed |
+| `chunkBridgePayload`, `chunkUiChatPayload` | Removed; `utf8ByteLength` and neutral limits remain |
+| `MCBEWS\|BRIDGE`, `MCBEWS\|UI_CHAT`, `MCBEWS\|SESSION`, `MCBEWS\|TOOL_APPROVE` | Removed; no longer emitted or accepted |
+
+`getV2Endpoint(epoch)`, `registerCapability`, `unregisterCapability`,
+`registerV2Stream` and the read-only capability registry remain. The transport
+still uses the simulated player `MCBEWS_BRIDGE` for uplink frames; that name is
+transport attribution, not authentication.
+
+## Migration recipes
+
+### 1. Replace the entry point
+
+```python
+# Old
+server = McbeServerFacade(hook=hook)
+
+# New
+server = McbeServer(hook=hook)
+```
+
+Do not wrap your hooks in a background task. The managed queues keep the reader
+free while a hook awaits a command or capability reply.
+
+### 2. Replace capability calls
+
+```python
+# Old
+service = AddonBridgeService(AddonBridgeSettings())
+response = await service.request(state, "get_player_snapshot", params)
+
+# New
+response = await server.v2.request(
+    state.id, "get_player_snapshot", {"target": player_name}
+)
+```
+
+The new call returns the response envelope, and the data of a successful call is
+under `result`. A remote protocol failure raises `RemoteCallError` with a
+`code`. There is no longer a v1 result wrapper.
+
+### 3. Replace capability registration
+
+Python:
+
+```python
+registration = server.v2.registry.register("demo.echo", handler, validate=validate)
+```
+
+Addon:
+
+```typescript
+import { registerCapability } from "./bridge/router";
+
+const registration = registerCapability("demo.echo", (_method, payload, context) => ({
+  text: payload.text,
+  metadata: context.metadata,
+}));
+```
+
+Registering a duplicate name requires `replace: true`. Unregistering affects
+only future calls.
+
+### 4. Replace UI / session / approval / text-response flows
+
+Model each flow as a V2 method or notification:
+
+- a UI submission is a request from the addon to a Python handler;
+- an approval decision is a request or notification with your own stable method
+  name and schema;
+- streamed text is a `stream/1` producer/consumer, not a chunked
+  `mcbews:text_resp` frame;
+- player-facing rendering remains your `ResponseSink` responsibility.
+
+The SDK no longer interprets these payloads or exposes typed DTOs for them.
+
+### 5. Install the matching addon
+
+[Download the companion addon or build it from source](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/)
+for the same revision as your Python wheel. If a pack is already installed,
+[replace it](#replace-addon) before importing the new build.
+
+## Version numbers
+
+| Version axis | Current value | Meaning |
+| --- | --- | --- |
+| Python SDK | `0.4.5` | Defaults to 400 UTF-8 bytes per outbound command |
+| npm project | `0.4.5` | Addon build project; private, not an npm release |
+| Pack header and modules | `1.1.4` | Behavior/resource pack deployment version |
+| Wire protocol | `MCBEWS/2` | Message and negotiation contract |
+| Script API dependencies | server `2.8.0`, server-ui `2.1.0` | Game-provided APIs |
+| Gametest | pack `1.0.0-beta`; npm `1.0.0-beta.1.26.30-stable` | Engine module declaration and matching development package |
+| Minimum engine | `[1, 26, 30]` | Declared game target; validate the actual game build separately |
+
+A pack version is made of three integers, so it cannot carry the SDK's
+pre-release suffix. Keep the Python and addon artifacts of one release
+together. Upgrading a Script API dependency does not change the wire protocol
+and does not decide the SDK version.
+
+Pack `1.1.3` can receive the shorter commands sent by SDK `0.4.5`. You can keep
+it when upgrading the Python host. Pack `1.1.4` also uses the new default in
+the TypeScript downlink helpers.
+
+<a name="replace-addon"></a>
+
+## Replace the installed addon
+
+If MCBE-WS-SDK is not installed, skip to the [first-time setup](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/#world-setup).
+For packs older than `1.1.3`, upgrade to `1.1.4` or rebuild your custom addon
+with SDK `0.4.5` to pick up the uplink fix. Updating Python alone leaves the old `tell`
+sender in the game. Default, base and custom builds that use the repository manifests
+still share the same identity and version within a release. [Minecraft
+ignores imports with the same pack UUID and an equal or lower version](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header).
+Use the steps below for a clean upgrade, to switch variants at the same
+version, or to roll back to an earlier version.
+
+1. Stop the Python host and leave the affected worlds. Back up those worlds and
+   keep the previous `.mcaddon` file for rollback.
+2. In every world that uses MCBE-WS-SDK, deactivate its behavior and resource
+   packs. If the resource pack is active globally, deactivate it there too.
+3. Use the platform's pack storage management to remove the installed
+   **MCBE-WS-SDK** behavior pack and resource pack. Leave worlds, saves and
+   unrelated packs in place.
+4. Import the selected `.mcaddon`. Open the target world's settings, enable
+   **Experiments → Beta APIs**, and activate the new behavior pack and its
+   companion resource pack. Enter the world again.
+
+## Verify the current build {#verify-addon}
+
+Start the matching Python host and reconnect with `/wsserver`. Confirm
+`READY_V2` and a read-only `!player` snapshot. A snapshot alone cannot identify
+the variant; check one more read-only call:
+
+- **Default:** `demo.ticks` yields items (try `!stream 2` in the addon example).
+- **Base:** `demo.echo` returns `UNSUPPORTED_METHOD` (try `!echo hello`).
+- **Custom greeting example:** [`custom.greet`](https://rice-awa.github.io/mcbe-ws-sdk/extension-authors/#custom-capability)
+  returns `Hello, Alex!` for `{"name": "Alex"}`. For another extension, check a
+  read-only method unique to that build.
+
+## Rollback and deployment
+
+1. Keep the current wheel, addon archive, host configuration and Python
+   environment available for rollback. Record their versions and source.
+2. From the directory containing the release wheel, install it in a separate
+   environment:
+
+   ```bash
+   python -m venv .venv-next
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.3-py3-none-any.whl
+   ```
+
+   On Windows, use `.venv-next\Scripts\pip` instead. Install your host's own
+   dependencies there and migrate its API calls before switching traffic.
+3. [Replace the installed addon](#replace-addon) with the matching release.
+   Start the updated host in the new environment and
+   [verify the build](#verify-addon) before accepting traffic.
+
+**To roll back**, use the [same replacement procedure](#replace-addon) with
+the saved addon archive, even if its pack version is lower. Restore the world
+backup before activating the saved pack only if the world state also needs to
+be reverted. Start the previous host in its saved environment, reconnect and
+verify it against its own protocol and capability set. To restore MCBEWS/1,
+you must redeploy both V1 components; the current SDK has no V1 mode.
+
+Reconnecting creates a new epoch and session. Requests, streams, approvals and
+fragment state do not carry over. Executed world commands are not undone or
+automatically replayed.
+
+## What did not change
+
+- `PlayerMessageEvent.sender` is still the authoritative player identity.
+- `NoOpHook`, `ConnectionHook`, `ResponseSink`, `OutboundText`,
+  `SystemNotification` and `McbeOutboundDelivery` keep their roles.
+- Native event subscriptions and interceptors work as before.
+- Sentence-aware splitting is unchanged. Native commands are never split.
+- Automated tests do not prove live-game support; verify the target game
+  version, platform and addon loading separately.
+
+# 用 **Python** 连接 Minecraft
+
+面向 Minecraft 基岩版的 WebSocket SDK。用 Python 监听玩家事件、执行游戏命令，实时接收游戏数据。
+
+<!-- example -->
+
+```python
+import asyncio
+from mcbe_ws_sdk import McbeServer, NoOpHook
+
+
+class PingHook(NoOpHook):
+    async def on_player_message(
+        self, state, event, parsed=None
+    ):
+        if event.message.strip() == "!ping":
+            await state.command_client.run("say Pong!")
+
+
+server = McbeServer(hook=PingHook())
+asyncio.run(server.run_lifetime("127.0.0.1", 8080))
+```
+
+<!-- setup -->
+
+## 运行示例 {#try-it}
+
+[安装 SDK 并导入配套附加包](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/)，在目标世界中开启**实验 → 测试版 API（Beta APIs）**，然后启用行为包。没有开启 Beta APIs 时，脚本不会加载。将示例保存为 `server.py`，在运行 Minecraft 的电脑上执行 `python server.py`。
+
+[开启 WebSockets](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/#run-player) 后，在游戏中执行 `/wsserver 127.0.0.1:8080`。协议协商完成后，在聊天栏输入 `!ping`。服务器会执行 `say Pong!`，世界里的所有玩家都能看到回复。
+
+这个本地示例只接受一条指令。宿主负责决定哪些玩家可以使用命令，并管理应用状态。更多示例见[附加包示例服务器](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/)。
+
+## 开发自己的宿主
+
+先了解[连接的生命周期](https://rice-awa.github.io/mcbe-ws-sdk/architecture/)，再尝试[订阅原生事件](https://rice-awa.github.io/mcbe-ws-sdk/native-events/)或[添加附加包能力](https://rice-awa.github.io/mcbe-ws-sdk/extension-authors/)。SDK 默认先与附加包完成 [MCBEWS/2 协议](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/)协商，再把玩家消息交给宿主。协议和 SDK 的版本独立编号。
+
+请求失败时，可以[跟踪请求在网关中的处理过程](https://rice-awa.github.io/mcbe-ws-sdk/diagnostics/)。升级前，先[确认 SDK 与附加包的配套版本](https://rice-awa.github.io/mcbe-ws-sdk/migration/)。
+
+# 快速开始
+
+安装 Python SDK、导入同一构建的附加包，然后在 Minecraft 聊天框输入 `!player`。
+Python 终端会显示发言玩家的只读快照。
+
+## 下载配套 wheel 和附加包
+
+需要 Python 3.11+，以及允许执行命令、支持 `/wsserver` 的基岩版世界。
+附加包面向 Minecraft 引擎 1.26.30，Script API 版本见
+[附加包环境要求](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#环境要求)。
+
+如果要使用已打标签的发布版，请到 [GitHub Releases](https://github.com/rice-awa/mcbe-ws-sdk/releases)
+下载并解压 `mcbe-ws-sdk-integration.zip`。如果要试用开发版本，请在该版本成功的
+[CI 运行](https://github.com/rice-awa/mcbe-ws-sdk/actions)中，从 **Artifacts** 下载
+`mcbe-ws-sdk-integration`。使用同一次下载中的 wheel 和附加包；
+`build-info.json` 记录了源码提交、版本与包变体。
+
+| 文件 | 用途 |
+| --- | --- |
+| `mc-ws-sdk-base.mcaddon` | 两项只读快照。首次运行选这个即可。 |
+| `mc-ws-sdk.mcaddon` | 两项快照、`demo.echo`、`demo.ticks` 和 `run_world_command`。 |
+| `mcbe_ws_sdk-*.whl` | Python SDK，pip 会安装所需的运行时依赖。 |
+| `server.py` | 可独立运行的 `!player` 示例。 |
+
+## 导入附加包并开启 Beta APIs {#world-setup}
+
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](https://rice-awa.github.io/mcbe-ws-sdk/migration/#replace-addon)操作，
+然后直接[运行 `!player`](#run-player)。切换包变体也一样。首次安装按下列步骤操作：
+
+1. 将**其中一个** `.mcaddon` 文件导入 Minecraft。
+2. 打开**目标世界**设置，在 **实验**（Experiments）中开启 **测试版 API（Beta APIs）**。
+3. 启用行为包（如有提示，也启用配套资源包）。
+4. 进入世界。未开启 Beta APIs 时脚本不会加载，协议协商会超时。
+
+开启实验性玩法可能使世界无法解锁部分成就，建议使用专用测试世界。
+
+## 运行 `!player` {#run-player}
+
+在解压目录创建并激活虚拟环境，再按下载到的实际文件名安装 wheel：
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install ./mcbe_ws_sdk-0.4.5-py3-none-any.whl
+python server.py
+```
+
+打开 Minecraft 的**设置**，开启 **「启用 WebSocket」**，关闭 **「需要加密的 WebSocket」**。
+示例服务器使用明文 WS，请只在本机或可信网络中连接。然后在游戏中执行：
+
+```text
+/wsserver 127.0.0.1:8080
+```
+
+Python 终端打印 `READY_V2` 后，在聊天框输入 `!player`。
+**Python 终端**会打印一行 `Snapshot:`，其中包含发言玩家的名字、生命值、标签、坐标、维度和游戏模式。
+示例不会回复游戏聊天。要停止服务，在终端按 `Ctrl+C`。
+
+服务默认监听 `127.0.0.1:8080`。如果 Python 与 Minecraft 不在同一设备上，
+使用 `python server.py --host 0.0.0.0 --port 8080` 启动，
+在 `/wsserver` 中填运行 Python 的机器的局域网 IP，并在防火墙放行端口。
+示例不提供鉴权，请只在可信网络使用。
+
+## 在 Python 应用中监听 WSS {#serve-wss}
+
+默认使用明文 WebSocket。需要直接监听 WSS 时，先将 PEM 证书链与私钥加载到服务端 TLS
+上下文，再将它交给 SDK：
+
+```python
+import asyncio
+import ssl
+
+from mcbe_ws_sdk import GatewaySettings, McbeServer, WebsocketTransportConfig
+
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain("fullchain.pem", "privkey.pem")
+settings = GatewaySettings(websocket=WebsocketTransportConfig(ssl_context=tls))
+asyncio.run(McbeServer(settings=settings).run_lifetime())
+```
+
+这个端口此时只接受 WSS。请使用游戏设备信任的证书，连接时填写证书匹配的主机名。
+TLS 不改变 MCBEWS/2，也不会启用游戏自己的 `enableencryption` 机制。
+部署前请用目标游戏客户端确认 WSS 连接能进入 `READY_V2`。
+
+## 从源码构建或运行其他示例
+
+如果没有可下载的产物，或需要修改附加包，请从同一份仓库源码安装 Python SDK、构建附加包。
+此方式还需要 Node.js 22。如果没有 `addon/.env`，构建前先将 `addon/.env.example`
+复制为 `addon/.env`。
+
+```bash
+python -m pip install -e .
+npm ci --prefix addon
+npm --prefix addon run mcaddon:base
+python examples/player-snapshot/server.py
+```
+
+要构建默认包，将命令换成 `npm --prefix addon run mcaddon:production`。
+附加包位于 `addon/dist/packages/`。两条构建命令都会先清空 `addon/dist/`，
+如需保留两个版本，请先把已生成的包复制到其他目录，再构建另一种。
+无论用哪种包，都按[相同的世界设置](#world-setup)启用。
+
+要试原生指令，可运行 `python examples/basic-server/server.py`；要试附加包能力和流，
+可运行 `python examples/addon-server/server.py`。两个示例都需要配套包才能完成协商。
+要运行附加包示例的**全部**命令，请用默认包。可用 `--host` 和 `--port` 修改监听地址，
+用 `--log-level DEBUG` 查看连接诊断。
+
+## 示例命令
+
+基础示例和附加包示例使用同一条输入规则：去掉首尾空白后，消息必须以 ASCII `!` 开头，
+其他输入一律忽略。快照示例只接受 `!player`。
+
+| 输入 | 结果 |
+| --- | --- |
+| 空串或空白 | 静默 |
+| `hello`、`a`、`stream 5` | 静默 |
+| 裸 `help` 或 `帮助` | 静默 |
+| `hello !player`、全角 `！player` | 静默 |
+| ` !player ` | 去掉首尾空白后正常处理 |
+| 裸 `!` | 一次用法提示 |
+| `!unknown` | 一次未知命令提示 |
+| `!help`、`!帮助` | 帮助 |
+| 其他 `!command` | 分发 |
+
+过滤只影响示例的玩家命令分发。SDK 协议帧、协商、`MCBEWS2|` 载体、原生
+`commandResponse` / `error` 与原生事件都不受该规则影响。
+
+基础示例命令：
+
+| 命令 | 行为 |
+| --- | --- |
+| `!help` / `!帮助` | 显示帮助 |
+| `!wscmd <command>` | 执行原生命令并等待 `commandResponse` |
+
+附加包示例命令：
+
+| 命令 | 行为 |
+| --- | --- |
+| `!player [target]` / `!玩家` | `get_player_snapshot`，默认当前玩家 |
+| `!inv [target]` / `!背包` | `get_inventory_snapshot` |
+| `!wscmd <command>` / `!ws命令` | 原生命令，不需要附加包能力 |
+| `!cmd <command>` / `!命令` | `run_world_command`，以发言玩家为上下文，允许哪些命令由宿主决定 |
+| `!echo <text>` | `demo.echo`，附带示例元数据 |
+| `!stream [count]` | 消费 `demo.ticks` 直到正常结束（默认 5 项） |
+| `!stream-cancel [count]` | 读取无限生产者的前若干项后取消（默认 3 项） |
+| `!help` / `!帮助` | 显示帮助 |
+
+`run_world_command` 随默认包发布。它会按传入内容执行命令，SDK 不会过滤命令。
+请由宿主决定允许哪些调用方和命令，并在调用能力前完成授权。
+`!cmd testfor @s` 会以发送者的玩家上下文执行，包括位置和维度。
+直接调用该能力时，可以把在线玩家的完整名称作为 `player` 传入；省略时沿用主世界上下文。
+`successCount` 为零时，会明确显示成功应用次数为零。
+
+## 从 Python 调用附加包能力
+
+SDK 托管的 `on_player_message` 钩子只在连接就绪后运行。
+可以用带类型的辅助函数获取发言玩家的快照：
+
+```python
+from mcbe_ws_sdk import get_player_snapshot
+
+snapshot = await get_player_snapshot(server.v2, state.id, target=event.sender)
+for player in snapshot.players:
+    print(player.name, player.health, player.location, player.game_mode)
+```
+
+省略 `target` 会查询所有玩家。没有匹配时，`players` 是空列表；
+如果附加包读不到生命值组件，`health` 为 `None`。
+回复不符合快照结果要求时，辅助函数会在本地抛出 `InvalidCapabilityResultError`。
+
+调用其他能力，或需要包含元数据的完整回复时，使用 `server.v2.request(state.id, method, params)`。
+SDK 会把回复对应到请求，并处理超时与分片。收到远端协议错误时会抛出
+`RemoteCallError`，其 `code` 是线上错误码。对原生命令，请检查结果里的
+`statusCode` 来判断命令是否成功。
+
+流式调用的写法如下：
+
+```python
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+协商结果中的 `stream/1` 表示连接能传输流；`demo.ticks` 生产者只在默认包中注册。
+如果可能提前停止读取，请使用 `async with` 或 `await stream.aclose()`。
+取消一个正在等待的读取，只会取消这条流，不影响其他请求。
+
+## 玩家看到的错误
+
+应用层调用失败时，建议向玩家展示：
+
+- 正在调用的方法或能力名；
+- 稳定的错误码；
+- 一段简短的可读说明（最多 256 个 UTF-8 字节，不会把一个字符截成两半）；
+- 行动提示，例如“请使用默认包”或“请检查参数”。
+
+内部请求编号、追踪编号和堆栈只写入日志，不展示给玩家。附加包会把未知能力、参数错误和
+处理器异常分别映射为 `UNSUPPORTED_METHOD`、`INVALID_PARAMS` 与 `HANDLER_FAILED`。
+
+## 排查
+
+| 现象 | 检查 |
+| --- | --- |
+| 连接立即以 `UNSUPPORTED_PROTOCOL` 关闭 | 附加包或客户端没有使用 MCBEWS/2。旧协议的帧会被拒绝，也没有回退方案。 |
+| `NEGOTIATION_TIMEOUT` | 附加包缺失、未启用，或脚本未加载。确认行为包与 **测试版 API**。 |
+| `NEGOTIATION_CONFIRMATION_TIMEOUT` | 附加包已应答挑战，但最终确认未完成。重连并查看世界/脚本日志。 |
+| `NEGOTIATION_BUSY` | 同时进行的协商或对端数量已达上限；等旧会话过期后再重连。 |
+| `INVALID_NEGOTIATION` | 控制帧格式错误或不匹配。确认附加包版本与本 SDK 一致。 |
+| `SESSION_INVALID` | 已就绪会话被撤销或过期。重连会获得新的会话代次。 |
+| 能力调用超时 | 确认启用的包、目标世界、测试版 API 与 `/wsserver` 连接。 |
+| `UNSUPPORTED_METHOD` | 检查启用的是哪种包。两个配套包都有快照，但只有默认包带演示能力。 |
+| `INVALID_PARAMS` | 检查能力要求的参数名和类型。如果传了快照的目标参数，它必须是字符串。 |
+| `!cmd` 失败但 `!wscmd` 正常 | 附加包是 `--base` 精简构建，或宿主拒绝了该调用。 |
+| 普通聊天没有回复 | 这是预期行为。示例只处理以 ASCII `!` 开头的消息。 |
+| 文本分成多段 | SDK 按 400 字节的经验预算拆分 tellraw 和 scriptevent；原生命令不会被拆分，超限会直接报错。 |
+
+使用默认的 `required` 策略时，协议协商失败后 WebSocket 会以 `1008` 关闭，关闭原因是一个简短的标识（最多 123 个 UTF-8 字节）。
+连接与传输错误的排查见[追踪与诊断](https://rice-awa.github.io/mcbe-ws-sdk/diagnostics/)。
+
+## 关闭与回退
+
+调用 `await server.stop()` 或取消 `run_lifetime()` 即可关闭，SDK 会清理托管的任务、
+尚未完成的调用和分片缓存。重新连接时会再次协商协议，并建立新的会话。
+已经执行的世界修改不会撤销，也不会自动重放。
+
+示例没有鉴权，桥接本身也不是安全边界。调用方的认证、授权以及应用状态都由宿主负责。
+
+# 架构
+
+SDK 是通用的 WebSocket 网关，负责传输、协议协商、把回复对应到请求、任务生命周期、分片，
+以及不超出字节预算的消息投递。授权、历史记录和业务状态则由宿主负责。
+
+```text
+McbeServer                        唯一公开入口
+├── ConnectionManager / ConnectionState
+│   └── 连接状态机
+├── ConnectionRuntime             有上限的业务队列 + 观察队列
+│   └── OutboundScheduler         每连接发送容量与公平调度
+├── NativeCommandClient / RequestTable
+├── MinecraftProtocolHandler / CommandRegistry
+├── ConnectionHook / ResponseSink  宿主行为与渲染
+├── V2Bridge                       协议协商、请求、通知与流
+│   └── V2Endpoint                 每连接会话（代次）与分发
+├── McbeOutboundDelivery
+└── FlowControlMiddleware          字节安全 tellraw/scriptevent 分片
+
+配套附加包
+router（mcbews:negotiate_v2 / mcbews:packet_v2）
+└── V2Endpoint（能力注册表 + 流注册表）
+```
+
+## 入口与职责
+
+`McbeServer` 负责连接从传输建立、协议协商、业务处理到关闭的完整过程。
+业务回调运行在由 SDK 托管的队列上，因此钩子在等待回复时，读取循环仍然可以继续工作。
+想在游戏中显示 `OutboundText` 或 `SystemNotification`，需要提供自己的
+`ResponseSink`；默认的接收器只会把它们写入日志。
+
+SDK 负责传输、协议协商、待回复的请求、任务生命周期、处理顺序和分片状态。
+宿主负责认证、授权、历史记录和业务状态。SDK 自身没有 `PlayerSession`，
+所以应用状态请按 `(connection_id, sender)` 分开保存，其中 sender 取自当前消息的
+`PlayerMessageEvent.sender`。
+
+## 连接状态机
+
+以下描述默认的 `required` 策略。纯原生和可选 V2 模式见[原生事件](https://rice-awa.github.io/mcbe-ws-sdk/native-events/)。
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+- 读取循环和必要的事件订阅会先于协商启动，所以服务端在等待协商完成期间，也能读取到回复。
+- 处于 `NEGOTIATING` 时，服务端只接受协商帧、必要的控制帧，以及能对应到待回复请求的原生
+  `commandResponse` / `error`。业务帧会被丢弃并计数，不会排队等到以后重放。
+- 只有进入 `READY_V2`，服务端才会发布业务 `CONNECTED` 事件、调用 `on_connected`，并开始路由玩家消息。
+- 协商超时、协商帧格式错误、协商容量已满或确认失败，都会让连接进入 `REJECTED`，
+  接着进入 `CLOSING` / `CLOSED`。关闭码是 `1008`，关闭原因是长度有上限的简短标识。
+- 续租失败后立即停止接收新业务，以 `1008`（`SESSION_INVALID`）关闭连接。
+- 被拒绝的连接不会产生成对的业务 `on_connected` / `on_disconnected`，
+  但传输诊断仍会记录这次尝试。
+- 迟到或已过期的代次（一次协商成功后建立的会话标识）无法让已关闭的连接重新生效。
+  重新连接会开始新的协商，并产生新的代次。
+
+附加包只接受 `mcbews:negotiate_v2` 与 `mcbews:packet_v2`。
+旧的 `mcbews:bridge_req`、`session_req`、`text_resp` 事件只会被记录并拒绝，不会触发任何业务逻辑。
+附加包无法关闭属于旧服务的 WebSocket，只能拒绝来自旧服务的业务帧。
+
+## 托管调度
+
+初始化时，SDK 会先完成传输握手和必要的订阅，再根据协商结果继续。
+连接按所选策略就绪后，读取循环会先对收到的帧分类，并把命令回复、协商帧和保留的载体帧各自对应起来，
+然后才把业务回调加入队列。
+
+同一玩家的聊天消息，在依次经过拦截器和钩子时保持先进先出；不同玩家之间可以并发推进。
+其他原生业务事件共用一个先进先出的队列，观察者则使用另一个有长度上限的独立队列。
+业务队列或观察队列超载时，SDK 会直接拒绝新的任务，而不是让队列无限增长。
+某个回调抛出的异常会被隔离，不影响其他回调。
+
+在回调中等待命令或能力的结果时，读取循环仍然可以接收回复。
+连接断开时，SDK 会取消并等待托管的任务，让尚未完成的请求失败，并释放缓存。
+宿主无需自己维护待回复请求表、请求任务或分片缓存。
+
+钩子的返回值是 `None`。`on_player_message(state, event, parsed=None)` 的 `parsed`
+是命令注册表的可选匹配结果，并不表示消息已经被处理掉。五个生命周期钩子分别是
+`on_connected`、`on_disconnected`、`on_player_message`、`on_command_response` 与 `on_error`。
+
+## 桥接与投递
+
+`V2Bridge` 为每条连接管理协议协商、能力注册表和流注册表。
+`V2Endpoint` 代表一个已就绪的会话（代次）：它先把回复对应到请求，再分发新的请求，
+同时执行请求和流的限制，并携带元数据。
+能力处理器接收 `(name, payload, CapabilityContext)`，返回一个 JSON 映射。
+流使用 `stream/1`，每次产生一个逻辑项；较大的逻辑项由传输层分片，重组后只交付一次。
+
+每条连接都有自己的出站调度器：它限制排队的帧数和字节数，为控制帧预留容量，
+并让大块内容公平地分享发送机会。想避免长文本占用请求通道，
+可以把 `state.send_bulk` 传给 `McbeOutboundDelivery`。
+
+最终命令行默认使用 400 个 UTF-8 字节，显式配置最多可用 461 字节。
+tellraw 和带帧的 scriptevent 可以拆成多条命令；原生命令不会被拆分，超出预算时直接报错。
+MCBEWS/2 的上行单独测量完整的载体帧，不沿用下行的预算。
+
+线格式、各项限制和错误码，都以安装包内的 `profiles/mcbews_v2/manifest.json` 与
+`vectors.json` 为准，详见 [MCBEWS/2 协议](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/)。
+
+## 附加包要求与信任边界
+
+配套附加包需要在目标世界开启 **实验 → 测试版 API（Beta APIs）**。
+设置步骤，以及没有开启时会出现的现象，见[附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md)。
+
+消息经由哪个载体送达、模拟玩家 `MCBEWS_BRIDGE`，以及元数据里携带的身份，都不能当作认证。
+宿主必须自己认证并授权调用方。协议自动化测试通过，也不意味着扩大了实机支持的游戏版本或平台范围。
+
+SDK 不会导入宿主应用的模块。`ConnectionState.send_payload` 是入口接到传输层上的异步可调用对象，
+SDK 不关心它的内部实现；宿主自己的消息编号、时间戳和业务封装都留在 SDK 之外。
+
+# 扩展作者指南
+
+扩展只需要注册处理函数。待回复请求表、线格式编号和分片状态都由 SDK 维护，不需要你操心。
+第一次接触时，请先读[快速开始](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/)；只有在升级现有宿主时，才需要参考[迁移指南](https://rice-awa.github.io/mcbe-ws-sdk/migration/)。
+
+## 注册 Python 能力
+
+在服务使用的 `V2Bridge` 上注册：
+
+```python
+from mcbe_ws_sdk import CapabilityContext, McbeServer, V2Bridge
+
+bridge = V2Bridge()
+server = McbeServer(v2=bridge)
+
+
+async def echo(name: str, payload: dict, context: CapabilityContext) -> dict:
+    return {"ok": True, "payload": dict(payload), "metadata": dict(context.metadata or {})}
+
+
+def validate(payload: dict, context: CapabilityContext) -> str | None:
+    return None if "text" in payload else "text is required"
+
+
+registration = bridge.registry.register("demo.echo", echo, validate=validate)
+# bridge.registry.unregister(registration)
+```
+
+处理器接收 `(name, payload, CapabilityContext)`，返回一个映射，或返回最终得到映射的可等待对象。
+校验器返回 `None` 表示通过，返回字符串则表示拒绝，字符串即拒绝原因。
+
+注册已存在的名称时，必须显式传入 `replace=True`。注销只影响之后的调用，
+过期的注册句柄也无法删除替换它的新注册；正在执行的调用会继续使用它开始时选定的处理器。
+在协议上，未知方法、不合法的输入和处理器异常分别对应 `UNSUPPORTED_METHOD`、
+`INVALID_PARAMS` 和 `HANDLER_FAILED`。
+
+`context.client` 是当前连接的 V2 端点，可以用它向调用方反向发起请求、通知和流。
+如果调用的方法所在的顺序组正在执行，这次调用会被拒绝，以免处理器等待自己排在队列中的任务。
+元数据里的身份不可信，详见本页末尾的“信任边界”。
+
+## 给附加包添加自定义能力 {#custom-capability}
+
+从仓库源码开始。如果只需要两项内置快照和自定义能力，可以把
+`addon/scripts/main.ts` 改成：
+
+```typescript
+import { startAddon } from "./bootstrap";
+import { registerCustomGreeting } from "./examples/customGreeting";
+
+startAddon(registerCustomGreeting);
+```
+
+[`registerCustomGreeting`](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/scripts/examples/customGreeting.ts)
+使用 `startAddon` 传入的注册函数。启动入口负责等待世界就绪、启动载体。
+如果配置回调返回 Promise，启动入口会等它完成，再允许对端协商。
+要添加自己的方法，只需要改示例中的方法名、处理器和校验器。
+校验器返回一条消息表示拒绝，返回 `null` 表示通过。处理器接收
+`(method, payload, context)`，返回对象或 Promise。上下文包含 `caller`、
+`requestVersion`、`metadata`、`client` 与 `cancellation`。
+
+如果没有 `addon/.env`，先将 `addon/.env.example` 复制为 `addon/.env`。
+执行 `npm ci --prefix addon` 和 `npm --prefix addon run mcaddon:base`。
+如果已经安装了 MCBE-WS-SDK，请按[附加包替换步骤](https://rice-awa.github.io/mcbe-ws-sdk/migration/#replace-addon)换成自定义包。
+首次安装时，导入自定义包，在目标世界开启 **实验 → 测试版 API（Beta APIs）** 并启用它。
+连接达到 `READY_V2` 后，可以试试与路由器测试相同的两组参数：
+
+```python
+from mcbe_ws_sdk import RemoteCallError
+
+reply = await server.v2.request(state.id, "custom.greet", {"name": "Alex"})
+assert reply["result"] == {"greeting": "Hello, Alex!"}
+
+try:
+    await server.v2.request(state.id, "custom.greet", {"name": 42})
+except RemoteCallError as exc:
+    assert exc.code == "INVALID_PARAMS"
+else:
+    raise AssertionError("number accepted as a player name")
+```
+
+如果有效参数也得到 `UNSUPPORTED_METHOD`，请确认世界使用的是自己构建的包，
+而不是原版配套包。注册同名方法时，除非传入 `replace: true`，否则会抛出错误；
+通过路由器注销方法不会中断已开始的调用。
+
+## 注册流生产者
+
+Python：
+
+```python
+async def ticks(name: str, params: dict, context: CapabilityContext):
+    for index in range(params.get("count", 5)):
+        yield {"index": index}
+
+bridge.streams.register("demo.ticks", ticks)
+```
+
+附加包：
+
+```typescript
+import { registerV2Stream } from "./bridge/router";
+
+const unregister = registerV2Stream("custom.ticks", async function* (_method, params, context) {
+  for (let index = 0; index < (params.count ?? 5); index += 1) {
+    if (context.cancellation?.cancelled) return;
+    yield { index };
+  }
+});
+```
+
+生产者逐项产生 JSON，不需要预先知道总长度。较大的数据项由 SDK 分片传输，重组后作为一个完整的逻辑项交付。
+注册已存在的流名称会抛出错误。
+
+## 调用附加包
+
+协议协商完成后，由 SDK 托管的钩子可以直接使用桥接：
+
+```python
+selection = await server.v2.ready(state.id)     # 需要显式等待协议协商时使用
+response = await server.v2.request(
+    state.id,
+    "demo.echo",
+    {"text": "hello"},
+    metadata={"demo.locale": "zh", "demo.options": {"compact": True}},
+    trace_id="demo-trace",
+    require={"metadata/1"},
+)
+print(response["result"], response.get("meta"))
+
+await server.v2.notify(state.id, "demo.event", {"value": 1})
+
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+`required` 模式下，钩子运行在 `READY_V2` 之后。`optional` 模式下，原生钩子可能先于 V2 就绪。
+依赖世界的操作应针对当前代次的端点授权并调用，详见[原生事件](https://rice-awa.github.io/mcbe-ws-sdk/native-events/)。
+
+远端返回协议错误时，调用会抛出 `RemoteCallError`，包含 `code`、错误说明和远端提供的
+`data`（如有）。传输故障、超时和取消也会结束调用。`notify()` 成功只表示本地发送完成，
+没有远端确认，也不会收到处理结果或错误回复。
+
+协商出 `stream/1` 表示连接能传输流，不表示某个生产者已经注册：
+配套默认包有 `demo.ticks`，精简包则没有。
+
+元数据紧凑 JSON 编码后最多 4096 个 UTF-8 字节，并遵守协议对嵌套深度和数值的规则。
+未知的可选字段及其嵌套值会原样往返保留。形如 `sdk.*` 的键是保留的，调用方不能设置；
+需要追踪请求时，请使用 `trace_id`。身份字段不会授予任何权限。
+
+## 取消与错误
+
+- 取消一个等待中的 Python 请求，会结束这次等待。已经交给传输层的帧仍可能送达，
+  已经执行的世界修改也不会撤销。
+- 附加包一侧的调用方，为每个请求使用独立的 `V2RequestCancellation`：调用 `cancel()`，
+  并在继续发送新工作之前检查 `cancelled`。
+- 流的消费者如果可能提前退出，请使用 `async with` 或 `await stream.aclose()`。
+  取消一个正在等待的读取，只会取消这条流，不影响其他请求。
+- 生产者必须配合取消。JavaScript 生产者应当检查 `context.cancellation`，
+  因为一个永远不会完成的 Promise 无法被强制终止。
+- 向玩家展示失败时，请包含方法或能力名、错误码、最多 256 个 UTF-8 字节的可读说明，以及行动提示。
+  内部请求编号和堆栈只写入日志。
+
+## 限制
+
+| 资源 | 默认值 |
+| --- | --- |
+| 单条消息 | 65536 个 UTF-8 字节 |
+| 元数据 | 紧凑 JSON 编码后 4096 个 UTF-8 字节 |
+| 下行命令行 | 默认 400 个 UTF-8 字节，最高 461 字节 |
+| 上行载体帧 | 256 个 Unicode 码点且不超过 1024 个 UTF-8 字节 |
+| 单端点活跃流 | 双向合计 16 条 |
+| 单消费者缓存 | 32 项 / 131072 个逻辑项字节 |
+| 单端点缓存 | 262144 字节 |
+| 流空闲期限 | 开流、产生下一项、发送单条消息各 30000 毫秒 |
+
+慢消费者会以 `LIMIT_EXCEEDED` 失败，SDK 随后发送取消。按固定间隔发送并不能给接收方提供背压，
+目前也没有接收额度机制。详见 [MCBEWS/2 协议](https://rice-awa.github.io/mcbe-ws-sdk/protocol-v2/#request-streams)。
+
+## 构建变体与演示注册
+
+默认附加包会注册全部内置能力：`get_player_snapshot`、`get_inventory_snapshot`、
+`demo.echo`、`demo.ticks` 流和 `run_world_command`。`--base` 精简包只注册
+`get_player_snapshot` 与 `get_inventory_snapshot`。两种包的构建命令见
+[附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#构建)。
+
+`--base` 或 `MCBE_BASE=1` 会选择 `main.ts`，默认入口则是 `main.demo.ts`，
+两者都输出到 `dist/scripts/main.js`。构建另一种包前，请先把已有的包复制到
+`addon/dist/` 之外。想添加自己的处理器，请使用
+[前面的 `startAddon` 入口](#custom-capability)。
+
+`run_world_command` 会按传入内容执行命令。命令策略属于宿主：调用能力前先授权调用方，
+并拒绝任何你不希望执行的命令。附加包必须导入开启了 **实验 → 测试版 API（Beta APIs）** 的世界，
+步骤见[附加包说明](https://github.com/rice-awa/mcbe-ws-sdk/blob/main/addon/README.zh.md#在世界中启用)。
+自动化示例不代表实机一定受支持，请自行验证游戏版本和平台。
+
+## 信任边界
+
+桥接不是安全边界。下面这些都不能代替宿主自己的认证和授权：消息经由哪个载体送达、
+模拟玩家 `MCBEWS_BRIDGE`、元数据里的身份。附加包不做命令过滤；请在 Python 宿主
+调用能力前检查每个调用方的权限和命令策略。
+
+# MCBEWS/2 协议
+
+当前 SDK 与配套附加包使用 **V2 协议（MCBEWS/2）**。
+默认情况下，连接要先完成协议协商，之后才会处理业务消息；连接就绪之前收到的业务帧会被丢弃，不会缓存后再重放。
+
+安装包内的 `profiles/mcbews_v2/manifest.json` 与 `vectors.json` 是标识、字段规则、
+错误、限制和协商帧的权威来源。本页负责解释协议，不会覆盖清单。
+
+MCBEWS/2 借鉴了 JSON-RPC 的请求/响应形态，但与 JSON-RPC 并不兼容。
+
+下文会反复用到三个术语：
+
+- **代次**（epoch）标识一次协商成功的会话，每次重连都会得到新的代次。
+- **载体**（carrier）帧是真正经由 Minecraft 传输的文本，每个载体帧装着一条逻辑消息的一个分片：
+  下行是 script event，上行是聊天消息。
+- **终止编号**（tombstone）是传输编号完成或被拒绝之后保留 30000 毫秒的一条记录，
+  接收方据此识别并忽略迟到的重复帧。
+
+## 连接建立
+
+以下描述默认的 `required` 策略。纯原生和可选 V2 模式见[原生事件](https://rice-awa.github.io/mcbe-ws-sdk/native-events/)。
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+| 状态 | 行为 |
+| --- | --- |
+| `WS_TRANSPORT_CONNECTED` | 传输已经建立，但连接还没有为业务做好准备 |
+| `NEGOTIATING` | 只接受协商帧、必要的控制帧，以及已匹配请求的原生 `commandResponse` / `error`；业务帧会被丢弃，不会缓存 |
+| `READY_V2` | 发布业务 `CONNECTED`，调用 `on_connected`，并开始路由玩家消息和载体帧 |
+| `REJECTED` | 记录原因，最多尽力发送一次简短提示，然后关闭 |
+| `CLOSING` / `CLOSED` | 释放请求、队列、任务、租约和分片 |
+
+协议协商失败时，WebSocket 以 `1008` 关闭，关闭原因是一个简短的标识，最多 123 个 UTF-8 字节。
+原因标识是固定的：
+
+| 原因 | 含义 |
+| --- | --- |
+| `UNSUPPORTED_PROTOCOL` | 对端使用已退休协议或不支持的版本 |
+| `NEGOTIATION_TIMEOUT` | 没有附加包、没有回复，或脚本未加载 |
+| `NEGOTIATION_CONFIRMATION_TIMEOUT` | 已应答挑战，但最终确认未完成 |
+| `NEGOTIATION_BUSY` | 协商容量或临时挑战名额已满 |
+| `INVALID_NEGOTIATION` | 控制帧格式错误、不匹配或已过期 |
+| `SESSION_INVALID` | 已就绪会话被撤销或过期 |
+
+被拒绝的连接不会触发业务 `on_connected`，因此也不会出现单独、没有配对的业务 `on_disconnected`。
+重连会开始新的协商尝试并得到新的代次；已关闭的尝试迟到的帧，无法让已关闭的连接恢复。
+
+### 控制帧
+
+附加包只接受两个 scriptevent 标识：`mcbews:negotiate_v2` 与 `mcbews:packet_v2`。
+
+```text
+Python → 附加包   MCBEWS2H|attempt
+附加包 → Python   MCBEWS2N|attempt|epoch|2|逗号分隔的功能
+Python → 附加包   MCBEWS2C|attempt|epoch
+附加包 → Python   MCBEWS2N|attempt|epoch|ready
+附加包 → Python   MCBEWS2N|attempt|-|busy
+Python → 附加包   MCBEWS2R|epoch          （租约续期）
+附加包 → Python   MCBEWS2N|epoch|lease
+Python → 附加包   MCBEWS2X|epoch          （关闭）
+```
+
+`attempt` 与 `epoch` 都是新生成的路由令牌，由 1–24 个 ASCII 字符组成。代次用来标识会话，并不是认证。
+每条连接同一时间只处理一个未完成的协商尝试，挑战必须匹配之后才能激活会话。
+繁忙或已过期的尝试会被终止，重试次数有上限。
+
+### 已退休路由
+
+`mcbews:bridge_req`、`mcbews:session_req` 与 `mcbews:text_resp` 已经退休。
+附加包只会记录并拒绝它们，不会触发任何业务逻辑：不解析、不排队、不回复，也不分发。
+`MCBEWS|BRIDGE`、`MCBEWS|UI_CHAT`、`MCBEWS|SESSION` 与 `MCBEWS|TOOL_APPROVE`
+既不再产生，也不再接受。
+
+附加包无法关闭旧服务持有的 WebSocket，只能拒绝这个旧服务发来的业务帧。
+新服务遇到旧附加包或没有附加包时，会通过超时拒绝连接，并关闭自己持有的传输。
+
+原生基岩 WebSocket 里的 `header.version = 1` 属于游戏自己的协议，与 MCBEWS/1 无关，
+不能用它来识别旧客户端。
+
+## 逻辑消息
+
+每条消息都是严格校验的 JSON 对象：
+
+```json
+{"v": "MCBEWS/2", "kind": "request", "id": "p.session.1", "method": "demo.echo", "params": {}}
+```
+
+- `v` 必须为 `MCBEWS/2`。
+- `kind` 为 `request`、`response`、`notification`、`stream_open`、
+  `stream_item`、`stream_end`、`stream_error` 或 `stream_cancel`。
+- 每种消息规定必需、可选与禁止字段；未知核心字段会被拒绝。
+- `method` 遵守清单中的 ASCII 名称模式。
+- `params` 与 `result` 可以是任意合法 JSON 值，包括 `null`。
+- 回复必须且只能包含 `result`、`error` 之一。
+- `error` 必须含清单允许的 `code` 和最多 256 个 UTF-8 字节的字符串 `message`，
+  可选 `data` 接受任意合法 JSON 值，其他字段拒绝。
+
+### 编号
+
+逻辑编号格式为 `origin.session.sequence`：
+
+- `p` 表示 Python 发起，`a` 表示附加包发起。
+- `session` 是每条连接代次新建的 1–24 个 ASCII 字符令牌。
+- `sequence` 是 1–10 位正十进制数。
+
+回复沿用请求的编号。由于编号里包含发起方，双方同时发起请求也不会冲突。
+通知没有逻辑编号，也不会创建回复等待项。
+每条载体消息，包括回复和通知，都使用实际发送方新生成的传输编号，
+所以一条回复的逻辑编号可能属于对端。重连后不会恢复编号或分片，也不会自动重放有副作用的操作。
+
+### JSON 规则
+
+- 数字必须是 ±9007199254740991 内的有限安全整数，布尔值保持布尔类型。
+  可接受以科学记数法表示的安全整数。
+- 数值按与 `JSON.parse` 一致的 IEEE-754 解析结果校验：
+  `1.0000000000000001` 变为 `1`，`1e-4000` 变为 `0`。
+  超长整数归为 `INVALID_MESSAGE`，不会关闭进程级解析保护。
+- 字符串必须由 Unicode 标量组成，拒绝孤立代理项。
+- 对象字段重复时取最后一个值。
+- 根深度为 0，最大深度为 16。
+- 整条紧凑 JSON 编码后最多 65536 个 UTF-8 字节。
+
+### 元数据
+
+`meta` 必须是对象，紧凑 JSON 编码后最多 4096 个 UTF-8 字节。
+未知可选键及其嵌套值保留。`sdk.` 是核心保留前缀：
+
+| 字段 | 约束 |
+| --- | --- |
+| `sdk.trace_id` | 符合清单规则的令牌 |
+| `sdk.identity` | 不可信的身份对象，不自动授予权限 |
+| `sdk.capabilities` | 最多 16 个不重复的清单令牌，`stream/1` 启用流消息 |
+
+未知的保留字段会被拒绝，元数据同样遵守上面的深度和数值规则。
+调用方不能自己设置保留字段，追踪编号需要通过专用的参数传入。
+
+## 双向载体与资源
+
+下行帧通过 `scriptevent mcbews:packet_v2 FRAME` 发送；上行帧由模拟玩家 `MCBEWS_BRIDGE`
+以聊天内容 `FRAME` 的形式发出：
+
+```text
+MCBEWS2|sender.session.sequence|index/total|content
+```
+
+- `MCBEWS_BRIDGE` 只是传输归属，不是认证。
+- 分片前，将 JSON 中所有字面量 `@` 编码为 `\u0040`，避免 Minecraft 的
+  `scriptevent` 与 `tell` 的消息解析器把它展开成选择器。上下行都将 `<` 和 `>`
+  编码为 `\u003c` 和 `\u003e`，避免两端的命令解析器把代码、结果或错误消息中的比较符当作命令语法。
+  接收方先把分片收齐，再解码 JSON，
+  从而还原原始字符串。转义之后的字节同样计入消息、分片和缓存的限制。
+- 只在 Unicode 标量的边界处切分，内容里可以包含竖线和换行。
+- `index` 与 `total` 必须是规范的正十进制数，从 1 开始计数，一条消息最多 1024 片。
+- 必须收齐所有分片，才会拼接并解码。内容相同的重复分片会被忽略，也不会刷新空闲期限；
+  内容冲突的重复分片，或者总数发生变化，会释放该消息并拒绝这个传输编号。
+- 同一个连接、来源和编号，在终止编号的保留期内只会完成一次。
+
+清单限制是硬上限，只能降低：
+
+| 范围 | 默认值 |
+| --- | --- |
+| 下行最终 `commandLine` | 默认 400 个 UTF-8 字节，最高 461 字节 |
+| 上行完整载体帧 | 256 个 Unicode 码点且不超过 1024 个 UTF-8 字节 |
+| 单条逻辑消息 | 65536 字节 |
+| 单来源未完成消息 | 16 个传输编号 / 131072 字节 |
+| 单连接未完成消息 | 64 个传输编号 / 262144 字节 |
+| 进程或世界共享池 | 256 个传输编号 / 1048576 字节 |
+| 活动编号与终止编号记录总数 | 2048 |
+
+宿主未显式指定时，发送端使用 `defaults.command_bytes`。接收端仍按 `limits.command_bytes` 校验，以兼容已有部署。
+预算覆盖命令前缀与转义后的载荷，不含外层 WebSocket JSON。上行独立测量完整载体帧。
+
+空闲期限为 30000 毫秒。每次接收只读取一次毫秒时钟，恰好到达期限时就算过期。
+消息完成、冲突、因容量被拒绝、过期或被取消时，都会释放所占的字节，
+并把终止编号保留 30000 毫秒。活动编号加上终止记录达到上限后，新编号会被拒绝，
+但不会为了腾出空间而提前淘汰旧记录。断连会清除该连接的缓存和终止编号。
+
+缺少分片的消息不会被部分交付。这一层做的是在固定限额内抑制重复，
+并不负责重传，也不保证恰好执行一次。重组本身不会执行业务；原生命令不会被拆分，超长时直接拒绝。
+
+## 格式选择
+
+协议采用对象 JSON，而不是八位置数组。这个选择来自一次对比：用相同的样本，
+在同样的最坏情况载体头部和同样的最终命令字节统计下比较。结果是数组并没有减少命令数，
+还需要用存在位掩码来区分“字段缺失”与 `null`，验证起来也更复杂。
+这是一次确定性的字节开销比较，不代表时延或实机上的性能。
+
+当前对照表由 `python tools/compare_v2_formats.py` 生成。
+
+## 接入点
+
+Python：
+
+```python
+server = McbeServer()
+bridge = server.v2
+
+response = await bridge.request(connection_id, "demo.echo", {"text": "hi"})
+await bridge.notify(connection_id, "demo.event", {"value": 1})
+stream = await bridge.stream(connection_id, "demo.ticks", {"count": 3})
+```
+
+通知示例要求附加包已注册 `demo.event` 处理器。线协议允许 `null` 等值，但两端的普通能力处理器都要求参数为 JSON 对象。
+参数不是对象时，请求会收到 `INVALID_PARAMS`，通知则会被丢弃。
+
+`bridge.ready(connection_id)` 会等待协议协商完成，并返回协商得到的连接（版本、功能和端点）。
+在 `required` 模式下，钩子运行在 `READY_V2` 之后，所以通常不需要再调用它。
+
+底层的部件仍然可以直接使用：`profiles.mcbews_v2.codec` 负责编码和解码，
+`transport` 负责分片、下行载荷和 `ReassemblyPool`。附加包里对应的模块是
+`bridge/v2/codec` 与 `bridge/v2/transport`。发送循环每次只等待一个帧，保持顺序，
+遇到失败或取消就停止。
+
+附加包的路由器提供 `getV2Endpoint(epoch)`、`registerCapability` 与 `registerV2Stream`。
+同一个方法所在的顺序组不能重入：该组执行期间，对它的新调用会以 `LIMIT_EXCEEDED` 拒绝，
+但发往其他组的反向调用仍然允许。通知不会产生错误回复。
+
+若 `tell` 发送响应分片时抛出 `CommandError`，附加包会沿用请求 ID，换用新的传输 ID，
+尝试发送一次带有命令错误摘要的 `HANDLER_FAILED` 回执，不重新执行处理器。
+如果错误回执也未能送达，调用方仍可能超时。
+
+Python 的 `V2Bridge(timeout_seconds=...)` 为一次请求设置一个总期限，
+覆盖进入调度器队列、发送分片和等待回复这几个阶段；协商则使用独立的期限。
+超时、关闭或取消会停止尚未发送的分片，但已经交给传输层的帧仍可能送达，无法撤回。
+
+处理器会分别收到传输归属和元数据，其中元数据里的身份不可信。断连会让所有等待中的请求失败，
+并释放该连接的分片；空闲的未完成消息在超过期限后过期。
+
+## 持续请求流 {#request-streams}
+
+Python 用 `bridge.streams.register(name, handler)` 注册异步生成器，
+接收 `(name, params, CapabilityContext)` 并逐项产生 JSON。
+
+```python
+stream = await server.v2.stream(state.id, "demo.ticks", {"count": 3})
+async with stream:
+    async for item in stream:
+        print(item)
+```
+
+附加包通过路由器的 `registerV2Stream(name, handler)` 注册返回 `AsyncIterable`
+的生产者。`await endpoint.stream(name, params, options)` 返回异步迭代器；
+提前退出 `for await` 会调用 `return()` 并取消。注销只影响后续调用。
+
+| 消息种类 | `v`、`kind` 以外的必需字段 | 方向 |
+| --- | --- | --- |
+| `stream_open` | `id`、`method`、`params` | 调用方到生产者 |
+| `stream_item` | `id`、`seq`、`item` | 生产者到调用方 |
+| `stream_end` | `id`、`seq` | 生产者到调用方 |
+| `stream_error` | `id`、`seq`、`error` | 生产者到调用方 |
+| `stream_cancel` | `id` | 调用方到生产者 |
+
+所有种类都允许带可选的 `meta`，其他字段一律拒绝。编号属于调用方，回复沿用这个编号。
+每条逻辑消息另外使用发送方新生成的传输编号，并可以经过通用的分片层拆成多片。
+逻辑项的序号 `seq` 与分片序号相互独立：第一项从 0 开始，结束或失败消息携带下一项预期的序号。
+流的总长度不需要预先提供，空流以序号 0 结束。
+
+乱序、重复的逻辑项，或结束时缺少某一项，都会以 `INVALID_MESSAGE` 失败，并取消生产者。
+未知的、迟到的消息不会创建新流；在终止编号的保留期内，重复的开流请求不会让生产者重新启动。
+终止编号表已满时，新的开流请求会被拒绝，并且不再存储这个编号。
+
+正常结束时，已经缓存的项仍可供消费者读取。失败、取消或超载则会清空缓存，
+消费者只会得到一次最终结果。生产者抛出异常对应 `HANDLER_FAILED`，空闲超时对应 `TIMEOUT`。
+取消会停止后续发送并关闭生产者的迭代器，但不会撤销已经执行的世界修改。
+
+| 流资源 | 默认上限 |
+| --- | --- |
+| 单端点活跃流 | 双向合计 16 条，包含已结束但仍有未读项的流 |
+| 单消费者缓存 | 32 项，且逻辑项紧凑 JSON 合计不超过 131072 个 UTF-8 字节 |
+| 单端点缓存 | 262144 字节 |
+| 活动生产者与重复开流终止记录 | 合计 2048，终止记录保留 30000 毫秒 |
+| 空闲期限 | 开流、产生下一项、发送单条逻辑消息各 30000 毫秒 |
+
+生产者每次只发送一个逻辑项，消费者每收到一项都会刷新自己的空闲计时，
+所以空闲期限并不是对整条流总时长的限制。上限只能调低：
+Python 用 `V2Bridge(stream_limits=...)`，TypeScript 用 `V2EndpointOptions.streamLimits`。
+
+消费过慢而超出限制时，流会以 `LIMIT_EXCEEDED` 明确结束，并向生产者发送取消。
+固定的发送间隔和传输节奏并不等于接收方的背压，当前也没有接收额度机制。
+控制帧的发送同样有容量上限；控制容量或传输耗尽时，对端的空闲超时仍会限制流的生命周期。
+尚未完成的传输分片依然受通用分片层的空闲期限和配额约束，取消逻辑流时也不必先解码不完整的分片。
+断连会清理该连接的资源。
+
+## 信任边界
+
+载体的来源类型和路由令牌既不能证明 WebSocket 对端的身份，也不授予任何权限，
+宿主必须自行完成认证和授权。关闭消息丢失时，依靠租约到期来清理；
+已经交给传输层的命令无法撤回。
+
+# 追踪与数据包诊断
+
+诊断会覆盖一条连接从传输建立、协议协商、请求处理到关闭的全过程。
+SDK 的诊断通道默认只记录摘要，要记录完整数据包，需要显式开启。
+
+## 生命周期阶段
+
+每条连接至少记录：
+
+| 阶段 | 记录内容 |
+| --- | --- |
+| `WS_TRANSPORT_CONNECTED` | 连接标识与传输建立 |
+| `NEGOTIATING` | 尝试编号、协议版本、功能集合、超时 |
+| `READY_V2` | 已就绪代次、协商功能、会话 |
+| `REJECTED` | 原因、关闭码，以及传输是否由本端关闭 |
+| `SESSION_INVALID` | 撤销或过期原因 |
+| `CLOSING` / `CLOSED` | 关闭码、限长的关闭原因、发起方、清理摘要 |
+
+协议协商失败时使用的原因标识是固定的：`UNSUPPORTED_PROTOCOL`、`NEGOTIATION_TIMEOUT`、
+`NEGOTIATION_CONFIRMATION_TIMEOUT`、`NEGOTIATION_BUSY`、`INVALID_NEGOTIATION`
+与 `SESSION_INVALID`。被拒绝的连接不算业务层面的断连，因此不会触发成对的业务
+`on_connected` / `on_disconnected`。
+
+因协议协商被拒绝而关闭连接时，关闭码为 `1008`，关闭原因最多 123 个 UTF-8 字节。
+如果观察不到是谁发起的关闭，或者关闭的原因是什么，就记录为 `unknown`，不要自行猜测。
+
+遇到既没有关闭码也没有原因的 EOF 时，请保留传输错误，并把原因记录为未知，直到能确认来源为止。
+
+## 默认摘要与原始数据包
+
+SDK 的诊断通道默认记录标识、阶段、大小和帧的分类，不记录业务文本、命令和完整数据包。
+示例服务还会在 INFO 级别另外记录命令、能力参数和结果。这些属于应用日志，
+独立于诊断通道，不受诊断脱敏配置的约束。
+
+示例的 `--log-raw` 选项会额外开启完整的出站数据包日志，日常使用时请保持关闭。
+在处理玩家的私人数据之前，也请检查应用层日志。
+
+```python
+from mcbe_ws_sdk import DiagnosticSettings, McbeServer, trace_scope
+
+async def inspect_record(record):
+    pass  # 交给宿主收集器；同步工作必须简短
+
+server = McbeServer(
+    diagnostics=DiagnosticSettings(
+        full_packets=False,           # 需要时显式开启
+        connection_ids=frozenset({"connection-uuid"}),
+        secrets=("a-secret-value",),
+        queue_maxsize=256,
+    ),
+    diagnostic_observers=(inspect_record,),
+)
+
+with trace_scope(trace_id="host-operation"):
+    pass  # await state.command_client.run(...) 或 server.v2.request(...)
+```
+
+创建服务实例不会改动全局日志配置。宿主应显式调用 `configure_logging()`，或自行配置日志。
+
+## 关联与阶段
+
+`current_trace()` 返回不可变的追踪信息，包括 `connection_id`、`player`、`request_id` 和 `trace_id`。
+托管的业务任务、事件任务、发送任务以及 `enqueue_response()` 都会继承提交时的上下文。
+直接写入公开的 `response_queue` 仍然可用，但不会带上原操作的上下文。
+
+每条原生命令都有自己的 `request_id`。能力请求使用逻辑编号，它与外层命令请求的 UUID
+（`wire_request_id`）是两个不同的编号，二者都继承当前的追踪上下文。
+同一个追踪编号可以串联多个请求。收到回复时，SDK 先恢复该待处理请求原来的玩家和追踪上下文，
+再完成请求与回复的配对。没有对应请求的主动收包，会建立新的本地追踪上下文。
+
+下行分片的 `prepared` 记录包含 `transport_id`、`fragment_index` 和 `fragment_count`。
+用同一连接的 `wire_request_id` 关联 `received` 记录，查看游戏返回的整数 `status_code`。
+无需开启完整报文。缺失状态码不代表成功，原生命令响应也不能替代 Addon 业务回执。
+
+| 阶段 | 含义 |
+| --- | --- |
+| `received` | 收到数据包，包括格式非法的输入和外部输出 |
+| `processing_started/completed/rejected/failed` | SDK 托管的业务处理开始、完成、被拒绝或失败 |
+| `request_registered` | 发送之前，原生命令或能力请求的等待项已登记 |
+| `enqueued` | 调度器已接受入队，不表示已送达 |
+| `prepared` | 即将调用传输层发送，不表示已送达 |
+| `transport_sent/transport_failed` | 传输调用正常返回或抛出错误 |
+| `remote_success/remote_failure` | 原生 `statusCode` 或远端协议结果 |
+| `remote_response` | 原生回复没有 `statusCode`，不判定成功 |
+| `request_failed/request_timeout` | 本地发送失败、远端错误帧、取消、断连或超时 |
+
+传输层发送完成，不代表游戏已经执行了命令，也不代表附加包的业务处理成功。原生命令返回非零 `statusCode`
+时，调用方仍会原样收到；MCBEWS/2 的远端错误则会抛出带 `code` 的 `RemoteCallError`。
+诊断只负责给这些结果分类，不会改变调用本身的返回值和异常。回复有可能比传输调用的返回更早到达；
+超时或取消也不意味着远端已经回滚。
+
+## 脱敏与资源
+
+`full_packets=True` 会在 `received`（入站）和 `prepared`（出站）阶段提供双向的完整数据包。
+`connection_ids` 与 `request_ids` 同时生效，也就是两个条件都要满足；
+请求筛选既可以匹配逻辑编号，也可以匹配线格式编号，空集合表示不做筛选。
+
+`secret_keys` 按 JSON 键名遮盖对应的值，键名不区分大小写，默认包括
+`password`、`token`、`secret`、`authorization`。
+`secrets` 则替换字符串中出现的指定字面量，即使命令或桥接 JSON 被嵌在字符串里也同样有效。
+脱敏发生在写日志和调用观察者之前，每个观察者拿到的都是各自独立的副本。
+
+完整数据包默认最大为 1 MiB。超过上限时只保留元信息，并标记 `packet_omitted="size_limit"`。
+准备记录的过程中，如果出现意外的解析、编码或脱敏失败，整条记录都会被丢弃：
+既不会记录其内容，也不会退回去记录未脱敏的原文。
+脱敏处理的嵌套深度上限为 64 层，诊断记录本身也计入其中。
+
+`state.diagnostics` 提供 `dropped_count`、`preparation_failures`、`observer_failures` 和
+`task_count` 四个计数。准备失败的记录也会计入丢弃数量。队列里最多保留 `queue_maxsize` 条等待中的记录，
+外加一条正在执行的记录；队列已满时，新的诊断记录会被立即丢弃，不会等待。
+
+日志和观察者抛出的异常都会被隔离。较慢的异步观察者只会延迟之后的诊断，不会阻塞读取、
+回复配对或传输。观察者按注册顺序在同一条通道上执行。关闭时，等待中的记录会被丢弃，
+SDK 会取消并等待观察任务结束，不使用后台线程。
+同步的重计算，或会阻塞的日志处理器，仍然会阻塞事件循环，需要由宿主自行移出；
+观察者也必须配合异步任务的取消。
+
+用于关联最近传输确认的上下文缓存有大小上限。条目被淘汰，或者遇到重复、迟到的回复时，
+可能丢失诊断上下文；但待处理请求表始终是独立且权威的，诊断记录丢失不会影响回复配对。
+
+## 回声分类
+
+回声只根据 `PlayerMessage` 的来源判断：发送者是 `External` 或其本地化名称“外部”，
+并且 `type` 没有明确标为 `player` 或 `chat`。这个分类只是用来过滤噪声：它不比较消息内容，
+不能证明身份，也不会与某一条具体的下行消息对应。玩家发送了相同的文本，仍然属于普通输入。
+
+命令响应和错误总是先按类型完成请求配对，不会被当成回声丢掉。
+完整的原始诊断会保留 `external_echo` 记录；示例通过 `is_external_echo()` 过滤外部输出，
+避免自己回复自己。
+
+`RAW_INBOUND` 和 `RAW_OUTBOUND` 的原有参数、触发顺序以及未脱敏的数据都保持不变，
+`RAW_OUTBOUND` 仍然是沿用至今的“发送前”事件。如果需要经过脱敏、有大小限制，
+并且带有明确发送结果的观察数据，请使用独立的诊断通道。
+
+## 日志故障
+
+构建或投递诊断记录时出现故障，不能中断请求处理。被丢弃的记录和准备失败都会计数，
+并可以通过 `state.diagnostics` 导出。协议错误和传输错误依然可见，诊断不能代替错误处理。
+
+# 原生事件与业务拦截
+
+用 `subscribe_typed` 接收经过校验的事件体，用 `subscribe` 查看完整数据包。
+两种方式共用当前连接的底层订阅，回调都在 SDK 托管的队列上运行。
+
+查看[原生事件数据包模板](https://rice-awa.github.io/mcbe-ws-sdk/zh/native-event-packets/)，对照 16 种实测事件的完整 JSON 消息。
+
+## 选择何时开始接收原生事件
+
+如果只想监听原生事件，不需要附加包，可以在启动前配置：
+
+```python
+from mcbe_ws_sdk import GatewaySettings, McbeServer
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"))
+```
+
+| `v2_policy` | `on_connected` 触发时机 | 协商或续租失败时 |
+| --- | --- | --- |
+| `required`（默认） | V2 就绪后 | 停止接收新业务，以 `1008` 关闭连接 |
+| `disabled` | 发完握手和 `PlayerMessage` 订阅后 | 不发送 V2 流量 |
+| `optional` | 与 `disabled` 相同，后台协商 V2 | 保留原生订阅和等待回复的原生命令 |
+
+`state.ready` 表示可以接收原生业务。用 `server.v2.connection(state.id)` 查询当前端点，
+没有端点时，`request`、`notify` 和 `stream` 会立即抛出 `RequestClosedError`。
+要观察会话变化，请在启动前通过 `server.manager.event_bus` 订阅事件：
+`WsEventType.V2_READY` 传入 `(state, epoch)`，`V2_UNAVAILABLE` 传入
+`(state, epoch, reason)`，协商失败时 `epoch` 为 `None`。
+
+在 `optional` 模式下，需要重试时调用 `endpoint = await server.retry_v2(state.id)`。
+并发调用共用一次协商；已有活动会话时直接返回当前端点。SDK 不会自动重试，也不会再次调用 `on_connected`。
+
+连接 ID 只标识传输。每次代次变更后，宿主都要重新确认目标世界和授权，再通过该端点执行业务。
+把依赖世界的操作绑定到已授权的端点，旧端点关闭后就无法把请求发往下一代。
+没有活动世界时，原生命令可能失败，SDK 保留原始错误，不会重放命令。
+传输已断开时，请用 `/wsserver` 重连并重新注册监听器。
+
+## 连接内订阅
+
+### 接收类型化事件
+
+在 `on_connected` 中注册事件模型。下面的示例会在玩家放置方块时打印玩家名、方块 ID 和是否在水下放置。
+`event.player.position` 是玩家的位置，数据包里没有方块坐标。
+
+```python
+from mcbe_ws_sdk import BlockPlacedEvent, GatewaySettings, McbeServer, NoOpHook
+
+
+class BuildingHook(NoOpHook):
+    async def on_connected(self, state):
+        await state.native_events.subscribe_typed(BlockPlacedEvent, self.on_placed)
+
+    def on_placed(self, event: BlockPlacedEvent) -> None:
+        print(event.player.name, event.block.id, event.placed_under_water)
+
+
+server = McbeServer(settings=GatewaySettings(v2_policy="disabled"), hook=BuildingHook())
+```
+
+从 `mcbe_ws_sdk` 导入模型，类名为原生事件名加 `Event`：
+
+- 玩家：`PlayerMessageEvent`、`PlayerTransformEvent`、`PlayerTravelledEvent`、
+  `PlayerTeleportedEvent`、`PlayerBouncedEvent`、`PlayerDiedEvent`。
+- 方块：`BlockPlacedEvent`、`BlockBrokenEvent`。
+- 物品：`ItemAcquiredEvent`、`ItemDroppedEvent`、`ItemUsedEvent`、`ItemCraftedEvent`、`ItemSmeltedEvent`。
+- 实体：`EntitySpawnedEvent`、`MobInteractedEvent`、`MobKilledEvent`。
+
+Python 属性使用下划线命名，`event.model_dump(by_alias=True)` 可还原 `placedUnderWater` 等原始字段名。
+模型会保留扩展字段。事件体校验失败时，SDK 记录事件名，跳过该观察者的本次回调。
+原包观察者和业务钩子仍按原有规则接收事件。
+
+### 查看或拦截原包
+
+请在 `on_connected` 等由 SDK 托管的回调中注册观察者和拦截器：
+
+```python
+from mcbe_ws_sdk import InterceptResult, McbeServer, NativeEvent, NoOpHook
+
+
+class Hook(NoOpHook):
+    async def on_connected(self, state):
+        token = await state.native_events.subscribe("PlayerMessage", self.observe)
+        await state.native_events.intercept("PlayerMessage", self.filter_message)
+
+    def observe(self, event: NativeEvent):
+        print(event.name, event.packet)
+
+    def filter_message(self, event: NativeEvent):
+        return InterceptResult("allow")
+
+
+server = McbeServer(hook=Hook())
+```
+
+要监听其他游戏事件，请传入它精确的原生名称。你也可以实现可选的
+`NativeEventHook.on_native_event(state, event)`，把它作为这类事件进入业务逻辑的入口。
+`NativeEvent.packet` 会保留完整的 `header`、`body` 和扩展字段，每个回调拿到的都是独立的副本。
+`PlayerMessage` 仍然使用类型化的 `on_player_message` 钩子，其中的 `parsed` 参数
+是根据最终放行的消息计算出来的。五个生命周期钩子分别是 `on_connected`、`on_disconnected`、
+`on_player_message`、`on_command_response` 和 `on_error`。
+
+## 生命周期与顺序
+
+- 每次注册都会得到一个独立的令牌，即使把同一个函数注册两次，也会分别计数。
+  `await state.native_events.unsubscribe(token)` 只会移除该令牌对应的那一次注册。
+- 某个事件名称的第一次注册会发送 `subscribe`，移除它的最后一个观察者或拦截器时会发送
+  `unsubscribe`。这两类帧都以控制优先级发送。调用返回只说明帧已经发出，
+  并不代表游戏支持这个事件，也不代表订阅已被确认。
+- `PlayerMessage` 是为 SDK 桥接保留的订阅，在连接初始化时建立，移除你的本地监听者不会取消订阅。
+- 每条连接可注册的数量受 `dispatch.event_queue_maxsize` 限制。事件名称不能包含空白或控制字符，
+  按 UTF-8 编码最多 256 字节。订阅操作超过 `dispatch.command_timeout_seconds` 就会超时。
+  如果发送失败或被取消，导致远端的订阅状态无法确定，本地注册表会被关闭。
+  注销未知或已经关闭的令牌会返回 `False`。
+- 回调按注册顺序执行。移除注册会跳过尚未开始的回调，但不会取消正在运行的回调。
+  连接关闭时，SDK 会清除注册、丢弃排队中的任务，并取消和等待托管的任务；
+  它不会再向正在关闭的连接发送退订。
+
+## 观察与拦截
+
+观察者只接收通知，返回值会被忽略。回调抛出异常时，SDK 会先记录日志，再继续执行后面的观察者。
+即使业务投递被拒绝，观察者仍然能看到原始事件。
+观察者运行在一个有长度上限的独立观察队列上，WebSocket 读取循环不会等待你的代码。
+较慢的异步观察者会延后之后的通知；观察队列溢出时，SDK 会拒绝新的通知，而不是阻塞回复。
+同步回调必须简短，不能阻塞事件循环。
+
+通过 `await state.native_events.intercept(name, callback)` 注册拦截器。
+拦截器运行在同样有上限的业务调度器中，必须返回下列结果之一：
+
+- `InterceptResult("allow")`：允许继续。
+- `InterceptResult("reject")`：拒绝本次业务投递。
+- `InterceptResult("transform", replacement_event)`：把变换后的事件交给下一个拦截器。
+
+拒绝、抛出异常或返回无效结果，都会终止本次业务分发，但不影响观察者。
+变换后的事件必须保留事件名称、事件的用途和玩家身份，也不能生成保留的桥接或控制消息。
+同一玩家的消息，在经过完整的拦截链和钩子时保持先进先出，不同玩家之间可以并发推进；
+其他原生事件共用一个先进先出的业务队列。业务队列溢出时，会拒绝本次分发。
+回调抛出的异常会被调度器隔离，不会影响其他回调。
+
+命令回复、错误以及保留的附加包消息，会先由 SDK 对应到请求或做分类，不会进入原生拦截链。
+不可信的发送者使用保留前缀时，这些消息仍由桥接入口处理，不会被当作玩家业务放行。
+拦截机制不能验证调用方身份，也不能代替宿主自己的认证与授权。
+
+## 验证边界
+
+测试通过 SDK 回放了[实测数据包](https://rice-awa.github.io/mcbe-ws-sdk/zh/native-event-packets/)。不同基岩版客户端发送的事件和字段可能不同。
+要查看其他事件，或对照样本检查当前客户端的字段，请用 `subscribe` 订阅准确的原生事件名。
+
+# 原生事件数据包模板
+
+以下 JSON 来自 2026 年 12 月 23 日至 27 日的实机记录（北京时间），覆盖 16 种已收到的原生事件。每个代码块都是一条完整的 WebSocket 消息，可以直接解析。要订阅这些事件，请参阅[原生事件与业务拦截](https://rice-awa.github.io/mcbe-ws-sdk/zh/native-events/)。
+
+- 按 `header.eventName` 区分事件。`header.version` 保留原包数值，不代表游戏版本。探针额外记录的时间和事件名不属于消息本身。
+- 玩家名称、非空接收者和聊天正文分别替换为 `<PLAYER_NAME>`、`<RECIPIENT_NAME>` 和 `<MESSAGE>`。实体 ID 和坐标使用同类型的示例数字。空字符串、布尔值、物品标识和方法编号等保留样本值。
+- 每个示例只展示一次回调。不同包中的相同示例 ID 或坐标不表示同一实体或位置。字段取值不构成完整枚举。
+
+## 聊天与命令消息
+
+`PlayerMessage` 的三种样本都直接在 `body` 中提供发送者和正文。普通聊天和广播的 `receiver` 为空字符串，私聊样本则有接收者。
+
+### PlayerMessage · chat
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "",
+    "sender": "<PLAYER_NAME>",
+    "type": "chat"
+  }
+}
+```
+
+### PlayerMessage · say
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "",
+    "sender": "<PLAYER_NAME>",
+    "type": "say"
+  }
+}
+```
+
+### PlayerMessage · tell
+
+```json
+{
+  "header": {
+    "eventName": "PlayerMessage",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "message": "<MESSAGE>",
+    "receiver": "<RECIPIENT_NAME>",
+    "sender": "<PLAYER_NAME>",
+    "type": "tell"
+  }
+}
+```
+
+## 玩家移动与状态
+
+### PlayerTransform
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTransform",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -22.39079284667969
+    }
+  }
+}
+```
+
+### PlayerTravelled
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTravelled",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "isUnderwater": false,
+    "metersTravelled": 1.042435884475708,
+    "newBiome": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -22.39079284667969
+    },
+    "travelMethod": 0
+  }
+}
+```
+
+### PlayerTeleported
+
+```json
+{
+  "header": {
+    "eventName": "PlayerTeleported",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "cause": 3,
+    "itemType": 1,
+    "metersTravelled": 1.620010375976562,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 62.56480407714844
+    }
+  }
+}
+```
+
+### PlayerBounced
+
+```json
+{
+  "header": {
+    "eventName": "PlayerBounced",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "slime",
+      "namespace": "minecraft"
+    },
+    "bounceHeight": 2,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 14.28633117675781
+    }
+  }
+}
+```
+
+### PlayerDied
+
+```json
+{
+  "header": {
+    "eventName": "PlayerDied",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "cause": 13,
+    "inRaid": false,
+    "killer": {
+      "color": 0,
+      "id": -4294967299,
+      "type": 1,
+      "variant": -1
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -208.3658142089844
+    }
+  }
+}
+```
+
+## 方块破坏与放置
+
+这两个样本中的 `player.position` 是玩家位置，包中没有目标方块的坐标。
+
+### BlockBroken
+
+```json
+{
+  "header": {
+    "eventName": "BlockBroken",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "grass_block",
+      "namespace": "minecraft"
+    },
+    "count": 1,
+    "destructionMethod": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -76.65740966796875
+    },
+    "tool": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "variant": 0
+  }
+}
+```
+
+### BlockPlaced
+
+```json
+{
+  "header": {
+    "eventName": "BlockPlaced",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "block": {
+      "aux": 0,
+      "id": "slime",
+      "namespace": "minecraft"
+    },
+    "count": 1,
+    "placedUnderWater": false,
+    "placementMethod": 0,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 14.66131591796875
+    },
+    "tool": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 0,
+      "id": "slime",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 64
+    }
+  }
+}
+```
+
+## 物品获取、使用与制作
+
+`ItemCrafted` 样本包含合成数量和配方书状态。它不能用作 `CraftingSessionCompleted` 的模板。
+
+### ItemAcquired
+
+```json
+{
+  "header": {
+    "eventName": "ItemAcquired",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "acquisitionMethodId": 1,
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "nether_wart_block",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 96.61871337890625
+    }
+  }
+}
+```
+
+### ItemDropped
+
+```json
+{
+  "header": {
+    "eventName": "ItemDropped",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "nether_wart_block",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 98.489990234375
+    }
+  }
+}
+```
+
+### ItemUsed
+
+```json
+{
+  "header": {
+    "eventName": "ItemUsed",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 1,
+    "item": {
+      "aux": 0,
+      "id": "chicken_spawn_egg",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 95.49603271484375
+    },
+    "useMethod": 6
+  }
+}
+```
+
+### ItemCrafted
+
+```json
+{
+  "header": {
+    "eventName": "ItemCrafted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "count": 4,
+    "craftedAutomatically": false,
+    "endingTabId": 4,
+    "hasCraftableFilterOn": false,
+    "item": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 60,
+      "id": "oak_planks",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 4
+    },
+    "numberOfTabsChanged": -1,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -114.8347091674805
+    },
+    "recipeBookShown": true,
+    "startingTabId": 4,
+    "usedCraftingTable": true,
+    "usedSearchBar": false
+  }
+}
+```
+
+### ItemSmelted
+
+```json
+{
+  "header": {
+    "eventName": "ItemSmelted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "fuelSource": {
+      "aux": 0,
+      "id": "coal_block",
+      "namespace": "minecraft"
+    },
+    "item": {
+      "aux": 0,
+      "id": "cooked_chicken",
+      "namespace": "minecraft"
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 78.65357971191406
+    }
+  }
+}
+```
+
+## 实体生成与交互
+
+`EntitySpawned` 和 `MobInteracted` 样本中的 `mob.type` 是数字，`MobKilled` 中的 `victim.type` 则是带命名空间的字符串。
+
+### EntitySpawned
+
+```json
+{
+  "header": {
+    "eventName": "EntitySpawned",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "mob": {
+      "type": 10
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 95.49603271484375
+    },
+    "spawnType": 1
+  }
+}
+```
+
+### MobInteracted
+
+```json
+{
+  "header": {
+    "eventName": "MobInteracted",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "interactionType": 8,
+    "mob": {
+      "color": 0,
+      "type": 13,
+      "variant": 0
+    },
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": -41.45013427734375
+    }
+  }
+}
+```
+
+### MobKilled
+
+```json
+{
+  "header": {
+    "eventName": "MobKilled",
+    "messagePurpose": "event",
+    "version": 17104896
+  },
+  "body": {
+    "armorBody": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorFeet": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorHead": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorLegs": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "armorTorso": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 255,
+      "id": "",
+      "maxStackSize": 255,
+      "namespace": "",
+      "stackSize": 0
+    },
+    "isMonster": true,
+    "killMethodType": 2,
+    "player": {
+      "color": "ff54ffff",
+      "dimension": 0,
+      "id": -4294967297,
+      "name": "<PLAYER_NAME>",
+      "position": {
+        "x": 10.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:player",
+      "variant": 0,
+      "yRot": 100.735595703125
+    },
+    "playerIsHiddenFrom": false,
+    "victim": {
+      "color": 0,
+      "dimension": 0,
+      "id": -4294967298,
+      "position": {
+        "x": 11.5,
+        "y": 64.0,
+        "z": -20.25
+      },
+      "type": "minecraft:creaking",
+      "variant": 0,
+      "yRot": 0.0
+    },
+    "weapon": {
+      "aux": 0,
+      "enchantments": [],
+      "freeStackSize": 0,
+      "id": "chicken_spawn_egg",
+      "maxStackSize": 64,
+      "namespace": "minecraft",
+      "stackSize": 64
+    }
+  }
+}
+```
+
+# 升级到当前 SDK
+
+本指南适用于切换部署或从已停用的 V1 API 迁移。当前 SDK 使用 MCBEWS/2，
+服务入口只保留 `McbeServer`。部署时优先使用同一次构建的 Python wheel 和附加包。
+
+下文标记为**已删除**的符号和路由，在当前版本中已经不存在，列出来只是为了帮助现有宿主找到替代项。
+
+## 变化概览
+
+| 领域 | 旧宿主 | 当前版本 |
+| --- | --- | --- |
+| Python 入口 | `McbeServerFacade`；部分开发版本还提供 `McbeServer` | 只保留 `McbeServer` |
+| 调度 | `legacy` 串行回调或 `reliable` 队列 | 始终使用 SDK 托管的队列 |
+| 协议 | 默认 MCBEWS/1，显式启用 MCBEWS/2 | 当前使用 V2（MCBEWS/2），默认在协商后运行业务 |
+| 协议协商 | 探测完成前业务仍可运行 | 默认在 `READY_V2` 后执行业务 |
+| 回退 | 旧附加包继续使用已知 v1 方法 | 不回退到 MCBEWS/1 |
+| 附加包路由 | `mcbews:bridge_req`、`mcbews:text_resp`、UI/会话路由 | 只识别 `mcbews:negotiate_v2`、`mcbews:packet_v2` |
+| 宿主业务 DTO | SDK 自带 UI 聊天、会话、审批、文本响应 | 已删除；改为宿主自己的 V2 方法 |
+| 流式 | 在 v2 路径上协商 `stream/1` | 唯一路径上的 `stream/1` |
+
+## 连接就绪时机
+
+现有宿主（包括 `McbeServer(v2=None)`）仍默认使用 `v2_policy="required"`。
+仅需原生功能时选择 `disabled`；允许附加包暂时不可用时选择 `optional`。
+这两种模式下，`on_connected` 都不代表附加包已就绪。请改用[会话事件与显式重试](https://rice-awa.github.io/mcbe-ws-sdk/native-events/)，
+并按世界重新授权。V2 未就绪时调用能力会立即失败；要等待正在进行的协商，显式调用 `await server.v2.ready(state.id)`。
+回退时恢复 `required` 并重连即可，无需更改附加包或线协议。
+
+以下生命周期与兼容性表适用于 `required`：
+
+```text
+WS_TRANSPORT_CONNECTED → NEGOTIATING → READY_V2 → CLOSING → CLOSED
+                              └────────→ REJECTED ────────→ CLOSED
+```
+
+- `WS_TRANSPORT_CONNECTED` 只说明传输已经建立，连接还没有为业务做好准备。
+- 处于 `NEGOTIATING` 时，SDK 只处理协商帧、必要的控制帧，以及已匹配请求的原生
+  `commandResponse` / `error`；业务帧会被丢弃，不会缓存后重放。
+- `on_connected` 在 `READY_V2` 时只触发一次。被拒绝的连接不会触发业务
+  `on_connected`，因此也不会出现单独、没有配对的业务 `on_disconnected`。
+- 失败时 WebSocket 以 `1008` 关闭，并附带一个简短的原因标识。
+
+| 对端组合 | 结果 | 业务副作用 |
+| --- | --- | --- |
+| 当前宿主 + 当前附加包 | 完成 MCBEWS/2 协议协商 | `READY_V2` 后允许 |
+| 当前宿主 + 仅支持 MCBEWS/1 的附加包 | `UNSUPPORTED_PROTOCOL` 或 `NEGOTIATION_TIMEOUT`，随后关闭 | 无 |
+| 当前宿主 + 无附加包 | 超时后关闭 | 无；`!wscmd` 不执行 |
+| 仅支持 MCBEWS/1 的宿主 + 当前附加包 | 附加包记录并拒绝 V1 事件 | 无；附加包无法关闭不属于它的 WebSocket |
+| 就绪后收到 MCBEWS/1 业务帧 | 拒绝 | 无 |
+
+跨语言自动化测试跑过两个方向：当前 Python SDK 搭配 `v0.3.0rc1` 附加包路由器，
+以及 `v0.3.0rc1` SDK 搭配当前路由器。两种 MCBEWS/2 组合均能协商就绪，
+传输请求、通知和流，未知方法返回 `UNSUPPORTED_METHOD`。
+部署仍优先使用同一次构建的产物，并在目标游戏中验证。
+
+常见拒绝原因：`UNSUPPORTED_PROTOCOL`、`NEGOTIATION_TIMEOUT`、
+`NEGOTIATION_CONFIRMATION_TIMEOUT`、`NEGOTIATION_BUSY`、`INVALID_NEGOTIATION`、
+`SESSION_INVALID`。
+
+原生基岩 WebSocket 的 `header.version = 1` 属于游戏协议，与 MCBEWS/1 无关，
+保持 Bedrock 的定义不变。
+
+## 已删除的 Python API
+
+### 入口与调度
+
+| 已删除 | 替代 |
+| --- | --- |
+| `McbeServerFacade` | `McbeServer` |
+| `DispatchSettings(mode="legacy" \| "reliable")` 开关 | 已删除；`McbeServer` 始终使用 SDK 托管的队列 |
+| `ConnectionHook.on_ui_chat_reassembled` | 已删除；使用原生事件或宿主自己的 V2 方法 |
+| `AddonControlHook` | 已删除 |
+| `LegacyUiChatHook`、`LegacyUiChatHookAdapter` | 已删除 |
+| `V2Bridge(negotiate=False)` | 已删除；连接建立时自动协商协议 |
+| 公开手动激活 `V2Bridge.activate(...)` | 已删除；端点由协议协商流程安装 |
+
+`ConnectionHook` 现在只有五个生命周期钩子：`on_connected`、`on_disconnected`、
+`on_player_message`、`on_command_response`、`on_error`。`NoOpHook` 实现全部五个。
+
+### 旧协议表面
+
+| 已删除 | 说明 |
+| --- | --- |
+| `mcbe_ws_sdk.profiles.mcbews_v1.*` | 不再有 v1 profile、清单、向量、编解码与投递 |
+| `MCBEWS_V1`、`McbewsV1Profile`、`McbewsV1Protocol` | 已删除 |
+| `McbewsV1Delivery` | 使用 `McbeOutboundDelivery` / `V2Endpoint` |
+| `mcbe_ws_sdk.extensions.mcbews_v1.*` | 已删除 |
+| v1 桥编解码与线向量 | 旧帧只被拒绝，不再解码执行 |
+
+完整命令默认预算降为 400 个 UTF-8 字节。如果宿主已将 `FlowControlSettings.command_line_byte_budget` 显式设为 461，请移除该设置以使用新默认值。升级前请检查超过 400 字节的原生命令：超出预算时会直接报错。协议上限仍为 461 字节。
+
+### 附加包桥与宿主业务辅助
+
+| 已删除 | 替代 |
+| --- | --- |
+| `AddonBridgeService` | `server.v2`（`V2Bridge`） |
+| `AddonBridgeClient`、`ConnectionAddonBridgeClient` | `V2Bridge.request` / `V2Bridge.stream` |
+| `AddonBridgeSettings`、`AddonMessageResult`、`GatewaySettings.addon` | 已删除；传输设置保留在 `GatewaySettings` |
+| `UiChatMessage`、`ToolPlayerMessage` | 已删除 |
+| `SessionRequest`、`SessionResponse`、`ApprovalDecision`、`SessionError` | 已删除 |
+| `TextResponseChunk`、`TextResponseMessage`、`TokenUsage`、文本响应编解码 | 已删除 |
+| `mcbews:bridge_req`、`mcbews:session_req`、`mcbews:text_resp` | 已删除；只记录拒绝，零副作用 |
+
+如果宿主仍然需要会话、审批、UI 聊天或文本响应这类语义，请自行把它们实现为普通的 MCBEWS/2
+方法和通知，放进自己的能力注册表。SDK 不再提供这些业务 DTO、通道和聚合入口。
+
+## 已删除的附加包 API 与路由
+
+| 已删除 | 替代 |
+| --- | --- |
+| `setCapabilityHandler` 聚合入口 | `registerCapability(name, handler, options)` |
+| `mcbews:bridge_req` 解析器与响应发送器 | `mcbews:negotiate_v2` + `mcbews:packet_v2` 载体 |
+| `preReadyQueue` 业务积压 | 已删除；就绪前业务直接丢弃 |
+| `activateV2Bridge` 公开手动激活 | 已删除；世界加载后自动激活 |
+| `mcbews:text_resp` 订阅 | 已删除 |
+| `responseSync.ts` / `extensions/textResponse.ts` | 已删除 |
+| `chunkBridgePayload`、`chunkUiChatPayload` | 已删除；保留 `utf8ByteLength` 与中性限制常量 |
+| `MCBEWS\|BRIDGE`、`MCBEWS\|UI_CHAT`、`MCBEWS\|SESSION`、`MCBEWS\|TOOL_APPROVE` | 已删除；不再产出或接受 |
+
+`getV2Endpoint(epoch)`、`registerCapability`、`unregisterCapability`、
+`registerV2Stream` 与只读能力注册表保留。上行走传输仍使用模拟玩家
+`MCBEWS_BRIDGE`；该名称只是传输归属，不是认证身份。
+
+## 迁移步骤
+
+### 1. 替换入口
+
+```python
+# 旧
+server = McbeServerFacade(hook=hook)
+
+# 新
+server = McbeServer(hook=hook)
+```
+
+不要自己在钩子外再创建后台任务。SDK 托管的队列会让读取循环在钩子等待命令或能力回复时继续工作。
+
+### 2. 替换能力调用
+
+```python
+# 旧
+service = AddonBridgeService(AddonBridgeSettings())
+response = await service.request(state, "get_player_snapshot", params)
+
+# 新
+response = await server.v2.request(
+    state.id, "get_player_snapshot", {"target": player_name}
+)
+```
+
+新的调用返回响应信封，成功时的数据在 `result` 中。远端协议失败会抛出带 `code` 的
+`RemoteCallError`。不再有 v1 的结果包装。
+
+### 3. 替换能力注册
+
+Python：
+
+```python
+registration = server.v2.registry.register("demo.echo", handler, validate=validate)
+```
+
+附加包：
+
+```typescript
+import { registerCapability } from "./bridge/router";
+
+const registration = registerCapability("demo.echo", (_method, payload, context) => ({
+  text: payload.text,
+  metadata: context.metadata,
+}));
+```
+
+注册同名能力时必须传入 `replace: true` 才会覆盖。注销只影响之后的调用。
+
+### 4. 替换 UI / 会话 / 审批 / 文本响应流程
+
+把每个流程建模为 V2 方法或通知：
+
+- UI 提交是附加包发往 Python 处理器的请求；
+- 审批决定是带有自定义稳定方法名与 schema 的请求或通知；
+- 流式文本使用 `stream/1` 生产者/消费者，而不是分片的 `mcbews:text_resp`；
+- 面向玩家的渲染仍由宿主的 `ResponseSink` 负责。
+
+SDK 不再解释这些载荷，也不再提供对应的类型化 DTO。
+
+### 5. 安装配套附加包
+
+[下载配套附加包或从源码构建](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/)，使它与 Python wheel 来自同一个源码提交。
+如果已经安装附加包，导入新构建前先[替换已安装的包](#replace-addon)。
+
+## 版本号分别表示什么
+
+| 版本轴 | 当前值 | 含义 |
+| --- | --- | --- |
+| Python SDK | `0.4.5` | 下行完整命令默认预算为 400 个 UTF-8 字节 |
+| npm 项目 | `0.4.5` | 附加包构建项目，标记为 private，不向 npm 发布 |
+| Pack header 与 modules | `1.1.4` | 行为包、资源包的部署版本 |
+| 线协议 | `MCBEWS/2` | 消息与协商规范 |
+| Script API 依赖 | server `2.8.0`、server-ui `2.1.0` | 游戏提供的 API |
+| Gametest | pack `1.0.0-beta`；npm `1.0.0-beta.1.26.30-stable` | 引擎模块声明与配套开发包 |
+| 最低引擎 | `[1, 26, 30]` | 声明的游戏目标，实际游戏构建仍需单独验证 |
+
+Pack 版本由三个整数组成，不能带 SDK 的预发布后缀。请把同一个发布版本的 Python 包和附加包放在一起保存。
+升级 Script API 依赖既不会改变线协议，也不决定 SDK 的发布版本。
+
+`1.1.3` 附加包可以接收 SDK `0.4.5` 发出的较短命令，升级 Python 宿主时无需替换。`1.1.4` 附加包的 TypeScript 下行分片函数也采用新默认值。
+
+<a name="replace-addon"></a>
+
+## 替换已安装的附加包
+
+如果尚未安装 MCBE-WS-SDK，直接按[首次安装步骤](https://rice-awa.github.io/mcbe-ws-sdk/getting-started/#world-setup)启用。
+如果附加包早于 `1.1.3`，请更新到 `1.1.4`，或用 SDK `0.4.5` 重新构建自定义包。只升级 Python 无法替换游戏内负责上行回执的 `tell` 发送逻辑。
+同一版本的默认包、精简包和沿用仓库清单的自定义包仍共用相同的标识和版本。
+[UUID 相同时，Minecraft 会忽略版本相同或更低的导入](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable#header)。
+按以下步骤可完整升级、切换同版本变体，或回退到较早的版本。
+
+1. 停止 Python 宿主，退出受影响的世界，备份这些世界，并保留原来的 `.mcaddon` 文件以便回退。
+2. 在每个使用 MCBE-WS-SDK 的世界中停用对应的行为包和资源包。
+   如果资源包还在全局启用，也要停用。
+3. 使用所在平台的存储管理功能，移除已安装的 **MCBE-WS-SDK** 行为包和资源包。
+   不要删除世界、存档或其他附加包。
+4. 导入选定的 `.mcaddon`，打开目标世界的设置，开启
+   **实验 → 测试版 API（Beta APIs）**，启用新的行为包和配套资源包后重新进入世界。
+
+## 验证当前构建 {#verify-addon}
+
+启动配套的 Python 宿主并用 `/wsserver` 重连。先确认 `READY_V2` 和只读玩家快照
+`!player`。只看快照无法区分变体，再试一次只读调用：
+
+- **默认包：** `demo.ticks` 会逐项返回数据（在附加包示例中输入 `!stream 2`）。
+- **精简包：** `demo.echo` 返回 `UNSUPPORTED_METHOD`（输入 `!echo hello`）。
+- **自定义问候示例：** [`custom.greet`](https://rice-awa.github.io/mcbe-ws-sdk/extension-authors/#custom-capability)
+  收到 `{"name": "Alex"}` 时返回 `Hello, Alex!`。其他扩展请验证该构建独有的只读方法。
+
+## 回退与部署
+
+1. 保留当前部署使用的 wheel、附加包、宿主配置和 Python 环境，以备回退。记下版本和来源。
+2. 在发布 wheel 所在的目录执行以下命令，将它安装到独立环境：
+
+   ```bash
+   python -m venv .venv-next
+   .venv-next/bin/pip install ./mcbe_ws_sdk-0.4.3-py3-none-any.whl
+   ```
+
+   Windows 下使用 `.venv-next\Scripts\pip`。在新环境中安装宿主自己的依赖，
+   并在切换流量之前，先完成宿主 API 调用的迁移。
+3. 按[附加包替换步骤](#replace-addon)安装配套的发布包。用新环境启动宿主，
+   [验证当前构建](#verify-addon)后，再接入业务。
+
+**回退时**，仍按[同一套替换步骤](#replace-addon)导入保存的附加包，即使保存包的版本更低。
+只有需要回退世界状态时，才在启用保存的包之前恢复世界备份。用保存的环境启动旧宿主，
+重连并按该版本的协议和能力集验证。要恢复 MCBEWS/1，必须一起部署 V1 宿主和附加包；
+当前 SDK 没有 V1 模式。
+
+重连会建立新的代次和会话。旧请求、流、审批与分片重组状态不会恢复。
+已执行的世界命令不会撤销或自动重放。
+
+## 没有变化的部分
+
+- `PlayerMessageEvent.sender` 仍是权威玩家身份。
+- `NoOpHook`、`ConnectionHook`、`ResponseSink`、`OutboundText`、
+  `SystemNotification` 与 `McbeOutboundDelivery` 的职责不变。
+- 原生事件订阅与拦截器的行为不变。
+- 优先按句子分片和原生命令不拆分的规则保持不变。
+- 自动化测试不等于实机支持；请单独验证目标游戏版本、平台与附加包加载情况。
